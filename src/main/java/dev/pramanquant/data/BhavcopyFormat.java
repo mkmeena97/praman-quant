@@ -37,6 +37,11 @@ public enum BhavcopyFormat {
             if (f.header.equals(actualHeader)) {
                 return f;
             }
+            // A few old days (seen: 10 Jul 2017) have no trailing comma, so no empty last column.
+            int n = f.header.size();
+            if (f == OLD_CM && f.header.get(n - 1).isEmpty() && f.header.subList(0, n - 1).equals(actualHeader)) {
+                return f;
+            }
         }
         return null;
     }

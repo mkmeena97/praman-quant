@@ -151,16 +151,27 @@ public final class BhavcopyParser {
         return price(file, line, "last", raw);
     }
 
+    /** Old files write the year as 4 digits, but at least one day (13 Jul 2020) used 2. The file-name check still applies. */
+    private static int year(String s) {
+        if (s.length() == 2) {
+            return 2000 + Integer.parseInt(s);
+        }
+        if (s.length() == 4) {
+            return Integer.parseInt(s);
+        }
+        throw new NumberFormatException(s); // reported as a bad date by the caller
+    }
+
     private static LocalDate oldDate(String file, int line, String s) {
         String[] p = s.trim().toUpperCase(Locale.ROOT).split("-", -1);
         try {
             if (p.length == 3 && MONTHS.containsKey(p[1])) {
-                return LocalDate.of(Integer.parseInt(p[2]), MONTHS.get(p[1]), Integer.parseInt(p[0]));
+                return LocalDate.of(year(p[2]), MONTHS.get(p[1]), Integer.parseInt(p[0]));
             }
         } catch (NumberFormatException | DateTimeException ignored) {
             // falls through to the error below
         }
-        throw fail(file, line, "bad date '" + s + "', expected DD-MON-YYYY");
+        throw fail(file, line, "bad date '" + s + "', expected DD-MON-YYYY or DD-MON-YY");
     }
 
     private static LocalDate isoDate(String file, int line, String s) {

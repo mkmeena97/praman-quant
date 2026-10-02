@@ -199,4 +199,44 @@ class BhavcopyParserTest {
                 .isInstanceOf(BhavcopyParseException.class)
                 .hasMessageContaining("last is not a plain number");
     }
+
+    // Real rows from the two old-layout days that the first full load refused.
+    private static final String OLD_HEADER_NO_TRAILING_COMMA =
+            "SYMBOL,SERIES,OPEN,HIGH,LOW,CLOSE,LAST,PREVCLOSE,TOTTRDQTY,TOTTRDVAL,TIMESTAMP,TOTALTRADES,ISIN";
+    private static final String ROW_2017 =
+            "20MICRONS,EQ,40.3,41.2,39.2,40.75,40.6,39.05,22313,906211,10-JUL-2017,128,INE144J01027";
+    private static final String ROW_2020 =
+            "20MICRONS,EQ,32.85,33.85,31.85,33.45,33.85,32.3,187303,6187285.7,13-Jul-20,1382,INE144J01027";
+
+    @Test
+    void readsAnOldDayWhoseHeaderHasNoTrailingComma() {
+        ParsedFile f = parse("cm10JUL2017bhav.csv", OLD_HEADER_NO_TRAILING_COMMA + "\n" + ROW_2017 + "\n");
+
+        assertThat(f.format()).isEqualTo(BhavcopyFormat.OLD_CM);
+        assertThat(f.tradeDate()).isEqualTo(LocalDate.of(2017, 7, 10));
+        assertThat(f.rows()).hasSize(1);
+        assertThat(f.rows().get(0).close()).isEqualTo(new BigDecimal("40.75"));
+        assertThat(f.rows().get(0).isin()).isEqualTo("INE144J01027");
+    }
+
+    @Test
+    void readsAnOldDayWithATwoDigitYear() {
+        ParsedFile f = parse("cm13JUL2020bhav.csv", OLD_HEADER_NO_TRAILING_COMMA + "\n" + ROW_2020 + "\n");
+
+        assertThat(f.tradeDate()).isEqualTo(LocalDate.of(2020, 7, 13));
+        assertThat(f.rows().get(0).tradedValue()).isEqualTo(new BigDecimal("6187285.70"));
+    }
+
+    @Test
+    void aTwoDigitYearStillHasToAgreeWithTheFileName() {
+        assertThatThrownBy(() -> parse("cm14JUL2020bhav.csv", OLD_HEADER_NO_TRAILING_COMMA + "\n" + ROW_2020 + "\n"))
+                .isInstanceOf(BhavcopyParseException.class).hasMessageContaining("file name says");
+    }
+
+    @Test
+    void refusesAYearThatIsNeitherTwoNorFourDigits() {
+        String row = ROW_2020.replace("13-Jul-20", "13-Jul-202");
+        assertThatThrownBy(() -> parse("cm13JUL2020bhav.csv", OLD_HEADER_NO_TRAILING_COMMA + "\n" + row + "\n"))
+                .isInstanceOf(BhavcopyParseException.class).hasMessageContaining("bad date");
+    }
 }
