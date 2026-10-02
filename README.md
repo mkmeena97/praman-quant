@@ -27,6 +27,19 @@ The local database listens on port 5433 (not 5432, which is often taken or reser
 Database settings come from environment variables (`PRAMAN_DB_URL`, `PRAMAN_DB_USER`,
 `PRAMAN_DB_PASSWORD`). Defaults are for local development only.
 
+## Loading NSE price history
+
+Download the daily equity files (`cmDDMONYYYYbhav.csv.zip` before 9 July 2024, then
+`BhavCopy_NSE_CM_0_0_0_YYYYMMDD_F_0000.csv.zip`) into one folder, then run:
+
+```
+mvn spring-boot:run "-Dspring-boot.run.arguments=--praman.import.dir=D:\\data\\bhav --spring.main.web-application-type=none"
+```
+
+Each file loads in its own transaction. Loading a file twice does nothing. A file that disagrees
+with one already loaded for the same date is refused. Raw prices are never overwritten. Rows that
+fail a data-quality check are kept and listed in the `dq_flag` table.
+
 ## Config
 
 Risk limits and cost rates live in `src/main/resources/config/`. The app records each file's

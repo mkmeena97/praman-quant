@@ -18,12 +18,14 @@ jobs:
         # Same time zone name as an Indian Windows PC, so zone-name problems show up here too
         env:
           TZ: Asia/Calcutta
-        run: mvn -B -ntp verify
-      - name: Report test counts
+        run: |
+          mvn -B -ntp verify 2>&1 | tee build.log
+          exit ${PIPESTATUS[0]}
+      - name: Report results
         if: always()
         run: |
           python3 - <<'PY'
-          import glob, xml.etree.ElementTree as ET
+          import glob, os, re, xml.etree.ElementTree as ET
           for kind in ("surefire", "failsafe"):
               t = f = e = s = 0
               names = []
@@ -32,5 +34,13 @@ jobs:
                   t += int(r.get("tests", 0)); f += int(r.get("failures", 0))
                   e += int(r.get("errors", 0)); s += int(r.get("skipped", 0))
                   names.append(r.get("name").split(".")[-1])
+                  for case in r.iter("testcase"):
+                      for bad in list(case.findall("failure")) + list(case.findall("error")):
+                          msg = (bad.get("message") or "")[:300].replace("\n", " ")
+                          print(f"::error title={kind} FAILED {case.get('classname').split('.')[-1]}.{case.get('name')}::{msg}")
               print(f"::notice title={kind}::tests={t} failures={f} errors={e} skipped={s} classes={sorted(names)}")
+          if os.path.exists("build.log"):
+              errs = [l.strip() for l in open("build.log", errors="replace") if "[ERROR]" in l and "COMPILATION" not in l]
+              if errs:
+                  print("::error title=maven errors::" + "%0A".join(x[:240] for x in errs[:14]))
           PY
