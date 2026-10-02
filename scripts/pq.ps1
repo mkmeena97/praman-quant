@@ -185,12 +185,32 @@ select extract(year from trade_date)::int as year, count(*) as eq_flags
 from dq_flag where series = 'EQ' group by 1 order by 1;
 '@
 
-Run-Sql 'Latest 25 EQ flags' @'
-select * from dq_flag where series = 'EQ' order by trade_date desc, symbol limit 25;
+Run-Sql 'EQ flags sorted by likely reason (a guess from prices alone; see V3__eq_move_class.sql)' @'
+select class, count(*) as flags,
+       round(100.0 * count(*) / sum(count(*)) over (), 1) as pct
+from eq_move_class group by 1 order by 2 desc;
 '@
 
-Run-Sql 'Flags on T0 (the same-day settlement segment; thin trading, not traded by us)' @'
-select * from dq_flag where series = 'T0' order by trade_date, symbol;
+Run-Sql 'Same, per year (listings and splits are expected; "unclear" is what needs a human look)' @'
+select extract(year from trade_date)::int as year,
+       count(*) filter (where class = 'LISTING') as listing,
+       count(*) filter (where class = 'SPLIT_OR_BONUS_LIKELY') as split_bonus,
+       count(*) filter (where class = 'CONSOLIDATION_LIKELY') as consol,
+       count(*) filter (where class in ('AFTER_GAP', 'FIRST_DAY_IN_EQ')) as gap_or_series,
+       count(*) filter (where class = 'DROP_UNCLEAR') as drop_unclear,
+       count(*) filter (where class = 'RISE_UNCLEAR') as rise_unclear
+from eq_move_class group by 1 order by 1;
+'@
+
+Run-Sql 'The 25 largest moves nobody can explain from prices (check these first)' @'
+select trade_date, symbol, prev_close, close, change_pct, days_since_prev_trade as gap_days, class
+from eq_move_class where class in ('DROP_UNCLEAR', 'RISE_UNCLEAR')
+order by abs(change_pct) desc limit 25;
+'@
+
+Run-Sql 'T0 flags (the same-day settlement segment; thin trading, not traded by us)' @'
+select count(*) as flags, min(trade_date) as first_day, max(trade_date) as last_day
+from dq_flag where series = 'T0';
 '@
 
 Run-Sql 'Latest 5 imported days' @'
