@@ -90,6 +90,19 @@ class PurposeParserTest {
         assertThat(bonus.kind()).isEqualTo(Kind.BONUS);
         assertThat(bonus.priceFactor()).isNull();
         assertThat(only("DIVIDEND 20%").amount()).isNull();
-        assertThat(PurposeParser.parse("BUY BACK")).isEmpty(); // not understood: shows up in the report
+        assertThat(PurposeParser.parse("CAP RED RS 10 TO RS 2")).isEmpty(); // not understood: shows up in the report
+    }
+
+    // ---- wordings from the 2016-2024 archives
+
+    @Test
+    void readsOlderArchiveWordings() {
+        assertThat(only("BONUS 1:2").priceFactor()).isEqualByComparingTo("0.6666666667");
+        Part interim = only("INT DIV-RS 6 PR SH");
+        assertThat(interim.label()).isEqualTo("INTERIM");
+        assertThat(interim.amount()).isEqualByComparingTo("6");
+        assertThat(only("INTERIM DIVIDEND").amount()).isNull();
+        assertThat(only("BUYBACK OF SHARES").kind()).isEqualTo(Kind.NO_PRICE_EFFECT);
+        assertThat(only("EGM").kind()).isEqualTo(Kind.NO_PRICE_EFFECT);
     }
 }

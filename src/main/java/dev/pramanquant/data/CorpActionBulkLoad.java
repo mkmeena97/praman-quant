@@ -6,6 +6,11 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.TreeMap;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -48,10 +53,18 @@ class CorpActionBulkLoad implements ApplicationRunner {
                     .sorted().toList();
         }
         log.info("CorpAction import: {} PR archives in {}", files.size(), dir);
+        Map<String, String> knownBad = knownBadFiles();
+        int knownBadSkipped = 0;
         int imported = 0;
         int skipped = 0;
         List<String> failures = new ArrayList<>();
         for (Path file : files) {
+            String reason = knownBad.get(file.getFileName().toString().toUpperCase(Locale.ROOT));
+            if (reason != null) {
+                knownBadSkipped++;
+                log.info("CorpAction import: skipping known bad file {}: {}", file.getFileName(), reason);
+                continue;
+            }
             try {
                 if (importer.importFile(file).status() == CorpActionImporter.Status.IMPORTED) {
                     imported++;
@@ -67,12 +80,33 @@ class CorpActionBulkLoad implements ApplicationRunner {
                 log.info("CorpAction import: {} of {} files processed", done, files.size());
             }
         }
-        log.info("CorpAction import finished: {} loaded, {} already loaded, {} failed",
-                imported, skipped, failures.size());
+        log.info("CorpAction import finished: {} loaded, {} already loaded, {} known bad skipped, {} failed",
+                imported, skipped, knownBadSkipped, failures.size());
         parts.rebuild();
         if (!failures.isEmpty()) {
             throw new IllegalStateException(failures.size() + " PR archives failed:\n"
                     + String.join("\n", failures.stream().limit(25).toList()));
         }
+    }
+
+    /** File name (upper case) to reason, from data/known-bad-pr-files.txt. */
+    static Map<String, String> knownBadFiles() throws IOException {
+        Map<String, String> out = new TreeMap<>();
+        var in = CorpActionBulkLoad.class.getResourceAsStream("/data/known-bad-pr-files.txt");
+        if (in == null) {
+            return out;
+        }
+        try (BufferedReader r = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = r.readLine()) != null) {
+                String t = line.strip();
+                if (t.isEmpty() || t.startsWith("#")) {
+                    continue;
+                }
+                String[] parts = t.split("\\s+", 2);
+                out.put(parts[0].toUpperCase(Locale.ROOT), parts.length > 1 ? parts[1] : "no reason given");
+            }
+        }
+        return out;
     }
 }

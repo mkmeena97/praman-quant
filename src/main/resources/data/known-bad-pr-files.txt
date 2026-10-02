@@ -1,0 +1,4 @@
+# NSE PR archives that are wrong at the source and are skipped on purpose, with the reason.
+# Format: file name, then the reason. Each corporate action is listed on several days' files,
+# so skipping one day loses almost nothing. Add a file here only after looking at it.
+PR020118.zip  The 2 Jan 2018 archive contains Bc020119.csv, the corporate-action file for 2 Jan 2019.

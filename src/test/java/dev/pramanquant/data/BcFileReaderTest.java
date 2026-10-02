@@ -92,4 +92,43 @@ class BcFileReaderTest {
         assertThat(PrArchiveDownloader.fileName(LocalDate.of(2026, 10, 1))).isEqualTo("PR011026.zip");
         assertThat(PrArchiveDownloader.fileName(LocalDate.of(2016, 1, 4))).isEqualTo("PR040116.zip");
     }
+
+    // ---- variants found in the 2016-2026 history
+
+    @Test
+    void readsDayFirstSlashDatesAndBlankSpaceFields() {
+        String csv = String.join(",", BcFileReader.HEADER) + "\n"
+                + "BE,KOTHARIPRO,Kothari Products Ltd.,06/01/2016, , ,05/01/2016, , ,BONUS 1:2\n";
+        var f = BcFileReader.parse("PR010116.zip", LocalDate.of(2016, 1, 1), csv, "x");
+
+        assertThat(f.rows()).singleElement().satisfies(r -> {
+            assertThat(r.exDate()).isEqualTo(LocalDate.of(2016, 1, 5));
+            assertThat(r.recordDate()).isEqualTo(LocalDate.of(2016, 1, 6));
+        });
+    }
+
+    @Test
+    void skipsDebtPaymentsWithoutASeriesButRefusesAnythingElse() {
+        String header = String.join(",", BcFileReader.HEADER) + "\n";
+        var f = BcFileReader.parse("PR051225.zip", LocalDate.of(2025, 12, 5), header
+                + ",931SFIL26A,SeReNCD8.75%SrVICI&II,2025-12-10,,,2025-12-10,,,INTEREST PAYMENT\n"
+                + "UA,931SFIL26A,SeReNCD8.75%SrVICI&II,2025-12-10,,,2025-12-10,,,INTEREST PAYMENT\n", "x");
+        assertThat(f.rows()).hasSize(1);
+        assertThat(f.skipped()).isEqualTo(1);
+
+        assertThatThrownBy(() -> BcFileReader.parse("PR051225.zip", LocalDate.of(2025, 12, 5), header
+                + ",ABC,ABC LTD,2025-12-10,,,2025-12-10,,,BONUS 1:1\n", "x"))
+                .hasMessageContaining("series is empty on a row that is not a debt payment");
+    }
+
+    @Test
+    void anEmptyFileMeansNoActionsThatDay() {
+        assertThat(BcFileReader.parse("PR100122.zip", LocalDate.of(2022, 1, 10), "\n", "x").rows()).isEmpty();
+    }
+
+    @Test
+    void theKnownBadListNamesItsFilesWithAReason() throws IOException {
+        assertThat(CorpActionBulkLoad.knownBadFiles())
+                .hasEntrySatisfying("PR020118.ZIP", reason -> assertThat(reason).contains("2 Jan 2019"));
+    }
 }

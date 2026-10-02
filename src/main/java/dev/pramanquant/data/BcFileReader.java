@@ -41,6 +41,11 @@ final class BcFileReader {
     private static final Pattern BC_NAME = Pattern.compile("(?i)^bc(\\d{2})(\\d{2})(\\d{2}|\\d{4})\\.csv$");
     private static final DateTimeFormatter DD_MON_YYYY = new DateTimeFormatterBuilder()
             .parseCaseInsensitive().appendPattern("dd-MMM-yyyy").toFormatter(Locale.ENGLISH);
+    /** Files before the current layout write 07/01/2016 for 7 January (day first, checked on real files). */
+    private static final DateTimeFormatter DD_MM_YYYY = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+    /** Debt events, the only rows NSE has been seen to publish without a series code. */
+    private static final Pattern DEBT_ONLY_PURPOSE = Pattern.compile(
+            "(?i)^\\s*(INTEREST|INT\\.? PAYM|REDEMPTION|REDEMPTN|REDMPTN)[A-Z /.&-]*$");
 
     private BcFileReader() {}
 
@@ -82,6 +87,10 @@ final class BcFileReader {
         if (csv.startsWith("\uFEFF")) {
             csv = csv.substring(1);
         }
+        if (csv.isBlank()) {
+            // Seen once (10 Jan 2022): an empty file, meaning no corporate actions listed that day.
+            return new BcFile(zipName, fileDate, List.of(), 0, sha256);
+        }
         String[] lines = csv.split("\n", -1);
         if (lines.length == 0 || !splitCsv(strip(lines[0])).equals(HEADER)) {
             throw new BhavcopyParseException(zipName + " line 1: unknown corporate-action header: "
@@ -103,8 +112,17 @@ final class BcFileReader {
             String series = f.get(0).trim();
             String symbol = f.get(1).trim();
             String purpose = f.get(9).trim();
-            if (symbol.isEmpty() || series.isEmpty() || purpose.isEmpty()) {
-                throw new BhavcopyParseException(zipName + " line " + lineNo + ": symbol, series or purpose is empty");
+            if (symbol.isEmpty() || purpose.isEmpty()) {
+                throw new BhavcopyParseException(zipName + " line " + lineNo + ": symbol or purpose is empty");
+            }
+            if (series.isEmpty()) {
+                // Late-2025 files list some debt interest payments twice, once without a series code.
+                if (DEBT_ONLY_PURPOSE.matcher(purpose).matches()) {
+                    skipped++;
+                    continue;
+                }
+                throw new BhavcopyParseException(zipName + " line " + lineNo
+                        + ": series is empty on a row that is not a debt payment: " + purpose);
             }
             LocalDate exDate = optionalDate(zipName, lineNo, f.get(6));
             if (exDate == null) {
@@ -153,7 +171,13 @@ final class BcFileReader {
             return null;
         }
         try {
-            return s.length() == 10 && s.charAt(4) == '-' ? LocalDate.parse(s) : LocalDate.parse(s, DD_MON_YYYY);
+            if (s.length() == 10 && s.charAt(4) == '-') {
+                return LocalDate.parse(s);
+            }
+            if (s.length() == 10 && s.charAt(2) == '/' && s.charAt(5) == '/') {
+                return LocalDate.parse(s, DD_MM_YYYY);
+            }
+            return LocalDate.parse(s, DD_MON_YYYY);
         } catch (DateTimeException e) {
             throw new BhavcopyParseException(file + " line " + line + ": unreadable date '" + s + "'");
         }

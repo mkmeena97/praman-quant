@@ -43,7 +43,7 @@ final class PurposeParser {
     private static final Pattern PREMIUM = Pattern.compile("PRM\\w*\\s*" + RS + NUM);
     private static final Pattern NO_PRICE_EFFECT = Pattern.compile(
             "INTEREST|INT PAYM|INT\\.? PAYMNT|REDEMPTION|REDEMPTN|REDMPTN|ANNUAL GENERAL MEETING|\\bAGM\\b|\\bEGM\\b"
-                    + "|BOOK CLOSURE|ELECTION|BOARD MEETING|POSTAL BALLOT");
+                    + "|BOOK CLOSURE|ELECTION|BOARD MEETING|POSTAL BALLOT|BUY ?BACK");
 
     private PurposeParser() {}
 
@@ -112,6 +112,7 @@ final class PurposeParser {
             parts.add(Part.of(Kind.DEMERGER, null));
         }
 
+        // A buyback is a tender at a fixed price to those who apply; the traded price is not adjusted.
         if (parts.isEmpty() && NO_PRICE_EFFECT.matcher(s).find()) {
             parts.add(Part.of(Kind.NO_PRICE_EFFECT, null));
         }

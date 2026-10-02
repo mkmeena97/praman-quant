@@ -278,6 +278,16 @@ select count(*) as files, min(file_date) as first_day, max(file_date) as last_da
 from pr_file;
 '@
 
+Run-Sql 'Date sanity: days from first listing to ex-date (should mostly be 0 to 30; a date read the wrong way round shows up as months)' @'
+select case when d < 0 then 'a: listed after the ex-date'
+            when d <= 7 then 'b: 0 to 7 days ahead'
+            when d <= 30 then 'c: 8 to 30 days ahead'
+            when d <= 90 then 'd: 31 to 90 days ahead'
+            else 'e: more than 90 days ahead' end as gap, count(*) as actions
+from (select ex_date - first_seen as d from corp_action) x
+group by 1 order by 1;
+'@
+
 Run-Sql 'Corporate actions on EQ by kind and year (not_understood = purpose text the parser could not read)' @'
 with a as (
   select ca.ex_date, p.kind
