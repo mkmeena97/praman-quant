@@ -1,0 +1,95 @@
+package dev.pramanquant.data;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+import org.junit.jupiter.api.Test;
+
+class BcFileReaderTest {
+
+    /** The real corporate-action file from NSE's PR archive for 1 Oct 2026. */
+    static String fixture() throws IOException {
+        try (InputStream in = BcFileReaderTest.class.getResourceAsStream("/nse/bc01102026.csv")) {
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        }
+    }
+
+    static byte[] zip(String entryName, String content) throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (ZipOutputStream out = new ZipOutputStream(bytes)) {
+            out.putNextEntry(new ZipEntry("readme.txt"));
+            out.write("other files live here too".getBytes(StandardCharsets.UTF_8));
+            out.putNextEntry(new ZipEntry(entryName));
+            out.write(content.getBytes(StandardCharsets.UTF_8));
+        }
+        return bytes.toByteArray();
+    }
+
+    @Test
+    void readsTheRealFile() throws IOException {
+        var f = BcFileReader.read("PR011026.zip", zip("bc01102026.csv", fixture()));
+
+        assertThat(f.fileDate()).isEqualTo(LocalDate.of(2026, 10, 1));
+        assertThat(f.rows()).hasSize(130);
+        assertThat(f.skipped()).isEqualTo(9); // treasury bills and state bonds have no ex-date
+        assertThat(f.rows()).anySatisfy(r -> {
+            assertThat(r.symbol()).isEqualTo("BUILDPRO");
+            assertThat(r.series()).isEqualTo("EQ");
+            assertThat(r.exDate()).isEqualTo(LocalDate.of(2026, 10, 8));
+            assertThat(r.purpose()).isEqualTo("FVSPLT FRM RS 10 TO RS 2");
+        });
+        assertThat(f.sha256()).hasSize(64);
+    }
+
+    @Test
+    void honoursQuotedCommasAndOlderDateStyle() {
+        String csv = String.join(",", BcFileReader.HEADER) + "\n"
+                + "EQ,ABC,\"ABC, INDIA LTD\",05-Jan-2016,,,04-JAN-2016,,,BONUS 1:1\n";
+        var f = BcFileReader.parse("PR040116.zip", LocalDate.of(2016, 1, 4), csv, "x");
+
+        assertThat(f.rows()).singleElement().satisfies(r -> {
+            assertThat(r.security()).isEqualTo("ABC, INDIA LTD");
+            assertThat(r.exDate()).isEqualTo(LocalDate.of(2016, 1, 4));
+            assertThat(r.recordDate()).isEqualTo(LocalDate.of(2016, 1, 5));
+        });
+    }
+
+    @Test
+    void refusesAnUnknownHeader() {
+        assertThatThrownBy(() -> BcFileReader.parse("PR011026.zip", LocalDate.of(2026, 10, 1),
+                "SYMBOL,PURPOSE\nABC,BONUS 1:1\n", "x"))
+                .isInstanceOf(BhavcopyParseException.class).hasMessageContaining("unknown corporate-action header");
+    }
+
+    @Test
+    void refusesAWrongColumnCountAndAnUnreadableDate() {
+        String header = String.join(",", BcFileReader.HEADER) + "\n";
+        assertThatThrownBy(() -> BcFileReader.parse("PR011026.zip", LocalDate.of(2026, 10, 1),
+                header + "EQ,ABC,ABC LTD,2026-10-01,,,2026-10-01,,BONUS 1:1\n", "x"))
+                .hasMessageContaining("expected 10 columns");
+        assertThatThrownBy(() -> BcFileReader.parse("PR011026.zip", LocalDate.of(2026, 10, 1),
+                header + "EQ,ABC,ABC LTD,2026-10-01,,,1/10/2026,,,BONUS 1:1\n", "x"))
+                .hasMessageContaining("unreadable date");
+    }
+
+    @Test
+    void refusesAnArchiveWithoutACorporateActionFileOrForAnotherDay() throws IOException {
+        assertThatThrownBy(() -> BcFileReader.read("PR011026.zip", zip("pr01102026.csv", "x")))
+                .hasMessageContaining("no corporate-action file");
+        assertThatThrownBy(() -> BcFileReader.read("PR021026.zip", zip("bc01102026.csv", fixture())))
+                .hasMessageContaining("which is for 2026-10-01");
+    }
+
+    @Test
+    void prArchiveNamesUseDayMonthAndTwoDigitYear() {
+        assertThat(PrArchiveDownloader.fileName(LocalDate.of(2026, 10, 1))).isEqualTo("PR011026.zip");
+        assertThat(PrArchiveDownloader.fileName(LocalDate.of(2016, 1, 4))).isEqualTo("PR040116.zip");
+    }
+}

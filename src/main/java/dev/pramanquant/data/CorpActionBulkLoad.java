@@ -1,0 +1,78 @@
+package dev.pramanquant.data;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.stream.Stream;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.ApplicationArguments;
+import org.springframework.boot.ApplicationRunner;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.core.annotation.Order;
+import org.springframework.stereotype.Component;
+
+/**
+ * Loads every PR archive (PRddmmyy.zip) in a folder, then re-reads all stored purposes with the current
+ * parser. Runs only when praman.import.pr-dir is set. Each file is its own transaction; failures are listed
+ * at the end and make the run fail, so a gap cannot go unnoticed.
+ */
+@Component
+@Order(115) // after the price import (110), before the universe build (120)
+@ConditionalOnProperty("praman.import.pr-dir")
+class CorpActionBulkLoad implements ApplicationRunner {
+
+    private static final Logger log = LoggerFactory.getLogger(CorpActionBulkLoad.class);
+
+    private final CorpActionImporter importer;
+    private final CorpActionParts parts;
+    private final String dir;
+
+    CorpActionBulkLoad(CorpActionImporter importer, CorpActionParts parts,
+            @Value("${praman.import.pr-dir}") String dir) {
+        this.importer = importer;
+        this.parts = parts;
+        this.dir = dir;
+    }
+
+    @Override
+    public void run(ApplicationArguments args) throws IOException {
+        List<Path> files;
+        try (Stream<Path> s = Files.list(Path.of(dir))) {
+            files = s.filter(Files::isRegularFile)
+                    .filter(p -> p.getFileName().toString().toLowerCase(Locale.ROOT).matches("pr\\d{6}\\.zip"))
+                    .sorted().toList();
+        }
+        log.info("CorpAction import: {} PR archives in {}", files.size(), dir);
+        int imported = 0;
+        int skipped = 0;
+        List<String> failures = new ArrayList<>();
+        for (Path file : files) {
+            try {
+                if (importer.importFile(file).status() == CorpActionImporter.Status.IMPORTED) {
+                    imported++;
+                } else {
+                    skipped++;
+                }
+            } catch (RuntimeException e) {
+                failures.add(file.getFileName() + ": " + e.getMessage());
+                log.warn("Failed {}: {}", file.getFileName(), e.getMessage());
+            }
+            int done = imported + skipped + failures.size();
+            if (done % 250 == 0) {
+                log.info("CorpAction import: {} of {} files processed", done, files.size());
+            }
+        }
+        log.info("CorpAction import finished: {} loaded, {} already loaded, {} failed",
+                imported, skipped, failures.size());
+        parts.rebuild();
+        if (!failures.isEmpty()) {
+            throw new IllegalStateException(failures.size() + " PR archives failed:\n"
+                    + String.join("\n", failures.stream().limit(25).toList()));
+        }
+    }
+}

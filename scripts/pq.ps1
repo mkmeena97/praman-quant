@@ -13,6 +13,7 @@
 #>
 param(
     [string]$Dir = 'D:\Pramaan\bhav',
+    [string]$PrDir = 'D:\Pramaan\pr',
     [string]$From = '2024-06-03',
     [string]$To = '2024-07-19',
     [switch]$Full,
@@ -31,8 +32,10 @@ Start-Transcript -Path $logFile -Force | Out-Null
 
 if ($Full) { $From = '2016-01-01'; $To = (Get-Date -Format 'yyyy-MM-dd') }
 New-Item -ItemType Directory -Force -Path $Dir | Out-Null
+New-Item -ItemType Directory -Force -Path $PrDir | Out-Null
 # Forward slashes survive Maven's argument handling; Java accepts them on Windows.
 $dirArg = $Dir.Replace('\', '/')
+$prArg = $PrDir.Replace('\', '/')
 
 function Step($text) { Write-Host ""; Write-Host "=== $text ===" -ForegroundColor Cyan }
 
@@ -68,7 +71,7 @@ function Run-App($name, $arguments) {
     $log = Join-Path (Get-Location) "logs\app-$name.txt"
     & mvn -B -ntp spring-boot:run "-Dspring-boot.run.arguments=$arguments --spring.main.web-application-type=none" 2>&1 |
         Tee-Object -FilePath $log |
-        ForEach-Object { if ($_ -match 'Bhavcopy|Universe|WARN|ERROR|BUILD|Exception') { Write-Host $_ } }
+        ForEach-Object { if ($_ -match 'Bhavcopy|Archive|CorpAction|Corporate|Universe|WARN|ERROR|BUILD|Exception') { Write-Host $_ } }
     return $log
 }
 
@@ -86,27 +89,29 @@ $importLog = $null
 if (-not $ReportOnly) {
     # ------------------------------------------------------------ 2. download
     if (-not $SkipDownload) {
-        Step "2. Download $From to $To into $Dir"
-        $null = Run-App 'download' "--praman.download.dir=$dirArg --praman.download.from=$From --praman.download.to=$To"
+        Step "2. Download prices into $Dir and PR archives (corporate actions) into $PrDir, $From to $To"
+        $null = Run-App 'download' "--praman.download.dir=$dirArg --praman.download.pr-dir=$prArg --praman.download.from=$From --praman.download.to=$To"
     }
     Step '3. Folder contents'
     $files = Get-ChildItem $Dir -File | Where-Object { $_.Name -match '\.(zip|csv)$' }
     Write-Host "$($files.Count) data files in $Dir"
+    $prFiles = Get-ChildItem $PrDir -File | Where-Object { $_.Name -match '^PR\d{6}\.zip$' }
+    Write-Host "$($prFiles.Count) PR archives in $PrDir"
     if (Test-Path (Join-Path $Dir 'missing-days.txt')) {
         Write-Host "Known holidays remembered: $((Get-Content (Join-Path $Dir 'missing-days.txt')).Count)"
     }
 
     # ------------------------------------------------------------ 4. import
-    Step '4. Import into the database, then rebuild the monthly universe'
-    $importLog = Run-App 'import' "--praman.import.dir=$dirArg --praman.universe.build=true"
+    Step '4. Import prices and corporate actions, then rebuild the monthly universe'
+    $importLog = Run-App 'import' "--praman.import.dir=$dirArg --praman.import.pr-dir=$prArg --praman.universe.build=true"
 }
 else {
     # Database changes (Flyway migrations) are applied when the application starts, so even a report-only
     # run starts it once, against an empty folder, to bring the database up to date. Takes a few seconds.
-    Step '2. Apply any pending database migrations and rebuild the monthly universe'
+    Step '2. Apply pending database migrations, re-read corporate actions, rebuild the universe'
     $empty = Join-Path (Get-Location) 'logs\empty'
     New-Item -ItemType Directory -Force -Path $empty | Out-Null
-    $null = Run-App 'migrate' "--praman.import.dir=$($empty.Replace('\', '/')) --praman.universe.build=true"
+    $null = Run-App 'migrate' "--praman.import.dir=$($empty.Replace('\', '/')) --praman.import.pr-dir=$($empty.Replace('\', '/')) --praman.universe.build=true"
 }
 
 # ---------------------------------------------------------------- 5. explain failures
@@ -121,10 +126,13 @@ if ($importLog -and (Test-Path $importLog)) {
             $reason = $m.Matches[0].Groups[3].Value
             Write-Host "$name  (line $n)  $reason" -ForegroundColor Red
             $path = Join-Path $Dir $name
+            if (-not (Test-Path $path)) { $path = Join-Path $PrDir $name }
             try {
                 if ($path -match '\.zip$') {
                     $zip = [IO.Compression.ZipFile]::OpenRead($path)
-                    $reader = New-Object IO.StreamReader($zip.Entries[0].Open())
+                    $entry = $zip.Entries | Where-Object { $_.Name -match '^bc' } | Select-Object -First 1
+                    if (-not $entry) { $entry = $zip.Entries[0] }
+                    $reader = New-Object IO.StreamReader($entry.Open())
                 } else {
                     $reader = New-Object IO.StreamReader($path)
                 }
@@ -261,6 +269,84 @@ join universe_calendar uc on uc.trade_date = c.trade_date
 join universe_member m on m.effective_from = uc.effective_from and m.symbol = c.symbol
 where c.class in ('DROP_UNCLEAR', 'RISE_UNCLEAR')
 order by abs(c.change_pct) desc limit 25;
+'@
+
+Run-Sql 'Corporate actions: PR archives loaded' @'
+select count(*) as files, min(file_date) as first_day, max(file_date) as last_day,
+       sum(bc_rows) as rows_listed, sum(bc_skipped) as rows_without_ex_date,
+       (select count(*) from corp_action) as distinct_actions
+from pr_file;
+'@
+
+Run-Sql 'Corporate actions on EQ by kind and year (not_understood = purpose text the parser could not read)' @'
+with a as (
+  select ca.ex_date, p.kind
+  from corp_action ca
+  left join corp_action_part p using (symbol, series, ex_date, purpose)
+  where ca.series = 'EQ'
+)
+select extract(year from ex_date)::int as year,
+       count(*) filter (where kind = 'SPLIT') as split,
+       count(*) filter (where kind = 'BONUS') as bonus,
+       count(*) filter (where kind = 'CONSOLIDATION') as consol,
+       count(*) filter (where kind = 'RIGHTS') as rights,
+       count(*) filter (where kind = 'DEMERGER') as demerger,
+       count(*) filter (where kind = 'DIVIDEND') as dividend,
+       count(*) filter (where kind is null) as not_understood
+from a group by 1 order by 1;
+'@
+
+Run-Sql 'EQ purposes not understood, or understood without their numbers (parser work list)' @'
+select ca.purpose, coalesce(p.kind, '-') as kind, count(*) as times
+from corp_action ca
+left join corp_action_part p using (symbol, series, ex_date, purpose)
+where ca.series = 'EQ' and (p.kind is null or p.label in ('numbers not understood', 'amount not understood'))
+group by 1, 2 order by 3 desc limit 25;
+'@
+
+Run-Sql 'Check: did the price really jump by the official split/bonus ratio on the ex-date? (EQ)' @'
+with ev as (
+  select symbol, ex_date, exp(sum(ln(f))) as factor
+  from (select distinct ca.symbol, ca.ex_date, p.kind, p.price_factor as f
+        from corp_action ca join corp_action_part p using (symbol, series, ex_date, purpose)
+        where ca.series = 'EQ' and p.kind in ('SPLIT', 'CONSOLIDATION', 'BONUS') and p.price_factor is not null) d
+  group by 1, 2
+), obs as (
+  select ev.*, pr.close, pr.prev_close / nullif(pr.close, 0) * ev.factor as observed_vs_expected
+  from ev left join price_raw pr on pr.trade_date = ev.ex_date and pr.symbol = ev.symbol and pr.series = 'EQ'
+)
+select case when close is null then 'no EQ trade on the ex-date'
+            when observed_vs_expected between 0.8 and 1.25 then 'price moved as expected (within 20%)'
+            else 'price did NOT move as expected' end as result,
+       count(*) as events
+from obs group by 1 order by 2 desc;
+'@
+
+Run-Sql 'Official split/bonus events where the price did NOT move as expected (largest gaps first)' @'
+with ev as (
+  select symbol, ex_date, exp(sum(ln(f))) as factor, string_agg(distinct purpose, ' | ') as purposes
+  from (select distinct ca.symbol, ca.ex_date, ca.purpose, p.kind, p.price_factor as f
+        from corp_action ca join corp_action_part p using (symbol, series, ex_date, purpose)
+        where ca.series = 'EQ' and p.kind in ('SPLIT', 'CONSOLIDATION', 'BONUS') and p.price_factor is not null) d
+  group by 1, 2
+)
+select ev.ex_date, ev.symbol, ev.purposes, round(ev.factor, 4) as factor, pr.prev_close, pr.close,
+       round(pr.prev_close / nullif(pr.close, 0) * ev.factor, 3) as observed_vs_expected
+from ev join price_raw pr on pr.trade_date = ev.ex_date and pr.symbol = ev.symbol and pr.series = 'EQ'
+where pr.prev_close / nullif(pr.close, 0) * ev.factor not between 0.8 and 1.25
+order by abs(ln(pr.prev_close / nullif(pr.close, 0) * ev.factor)) desc limit 25;
+'@
+
+Run-Sql 'Big EQ moves explained by an official corporate action on the same day (universe stocks only)' @'
+select c.class, count(*) as flags,
+       count(*) filter (where exists (
+           select 1 from corp_action ca join corp_action_part p using (symbol, series, ex_date, purpose)
+           where ca.symbol = c.symbol and ca.series = 'EQ' and ca.ex_date = c.trade_date
+             and p.kind <> 'NO_PRICE_EFFECT')) as with_official_action
+from eq_move_class c
+join universe_calendar uc on uc.trade_date = c.trade_date
+join universe_member m on m.effective_from = uc.effective_from and m.symbol = c.symbol
+group by 1 order by 2 desc;
 '@
 
 Run-Sql 'T0 flags (the same-day settlement segment; thin trading, not traded by us)' @'

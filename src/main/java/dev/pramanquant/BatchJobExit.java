@@ -21,7 +21,8 @@ import org.springframework.stereotype.Component;
 class BatchJobExit implements ApplicationRunner {
 
     static final List<String> JOB_PROPERTIES =
-            List.of("praman.download.dir", "praman.import.dir", "praman.universe.build");
+            List.of("praman.download.dir", "praman.download.pr-dir", "praman.import.dir", "praman.import.pr-dir",
+                    "praman.universe.build");
 
     private final Environment env;
     private final ConfigurableApplicationContext context;

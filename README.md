@@ -29,7 +29,8 @@ Database settings come from environment variables (`PRAMAN_DB_URL`, `PRAMAN_DB_U
 
 ## One-command check
 
-`scripts\pq.bat` starts the database, downloads, imports, explains any refused file and prints a database
+`scripts\pq.bat` starts the database, downloads prices and corporate actions (NSE PR archives, into
+`D:\Pramaan\pr` by default), imports both, rebuilds the monthly universe, explains any refused file and prints a database
 report, saving everything to `logs\pq-latest.txt`. It finds Java 25 by itself.
 
 ```

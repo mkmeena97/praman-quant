@@ -3,6 +3,20 @@
 Short records of choices that change what the system does, newest first. Each says what was decided, why,
 and what would make us revisit it.
 
+## 2026-10-02 — Corporate actions come from NSE's daily PR archive
+
+**Decision.** Official corporate actions are read from `bcddmmyyyy.csv` inside NSE's daily
+`PRddmmyy.zip` (archives/equities/bhavcopy/pr). Each action is stored once with the purpose text exactly as
+published, plus the first and last day it was listed (first_seen is when the market knew). `PurposeParser`
+turns the text into typed parts (split, consolidation, bonus, dividend, rights, demerger) with a price factor
+for splits, consolidations and bonuses. Unreadable text is never guessed: it is reported as not understood.
+
+**Why.** Price-only guesses could not name combined split plus bonus events, ETF unit splits or special
+dividends. The PR archive is free, daily, point in time, and comes from the same server as the price files.
+
+**Check built in.** The report compares every official split or bonus with the actual price jump on the
+ex-date, so a wrong record (or a wrong parse) shows up instead of silently distorting a backtest.
+
 ## 2026-10-02 — Tradable universe: top 500 by liquidity, not index membership
 
 **Decision.** On the first trading day of each month, the universe is the 500 EQ company shares (ISIN
