@@ -13,6 +13,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
 /**
@@ -21,6 +23,7 @@ import org.springframework.stereotype.Component;
  * and make the run fail, so a gap in the history cannot go unnoticed.
  */
 @Component
+@Order(BatchExit.RUN_ORDER)
 @ConditionalOnProperty("praman.import.dir")
 class BhavcopyBulkLoad implements ApplicationRunner {
 
@@ -28,10 +31,13 @@ class BhavcopyBulkLoad implements ApplicationRunner {
 
     private final BhavcopyImporter importer;
     private final String dir;
+    private final ConfigurableApplicationContext context;
 
-    BhavcopyBulkLoad(BhavcopyImporter importer, @Value("${praman.import.dir}") String dir) {
+    BhavcopyBulkLoad(BhavcopyImporter importer, @Value("${praman.import.dir}") String dir,
+            ConfigurableApplicationContext context) {
         this.importer = importer;
         this.dir = dir;
+        this.context = context;
     }
 
     @Override
@@ -70,6 +76,7 @@ class BhavcopyBulkLoad implements ApplicationRunner {
             throw new IllegalStateException(failures.size() + " files failed:\n"
                     + String.join("\n", failures.stream().limit(25).toList()));
         }
+        BatchExit.finishSuccessfully(context);
     }
 
     private static boolean isBhavcopy(Path p) {

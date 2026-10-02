@@ -3,6 +3,7 @@ package dev.pramanquant.config;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.core.annotation.Order;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
@@ -11,6 +12,8 @@ import org.springframework.stereotype.Component;
  * without a version bump. Fail closed: a silent edit to a risk limit must not go unnoticed.
  */
 @Component
+/** Runs before any batch job (order 100), so a job can never start on changed, un-versioned config. */
+@Order(0)
 @EnableConfigurationProperties({RiskProperties.class, CostProperties.class})
 public class ConfigVersionGuard implements ApplicationRunner {
 
