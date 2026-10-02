@@ -100,6 +100,14 @@ if (-not $ReportOnly) {
     Step '4. Import into the database'
     $importLog = Run-App 'import' "--praman.import.dir=$dirArg"
 }
+else {
+    # Database changes (Flyway migrations) are applied when the application starts, so even a report-only
+    # run starts it once, against an empty folder, to bring the database up to date. Takes a few seconds.
+    Step '2. Apply any pending database migrations'
+    $empty = Join-Path (Get-Location) 'logs\empty'
+    New-Item -ItemType Directory -Force -Path $empty | Out-Null
+    $null = Run-App 'migrate' "--praman.import.dir=$($empty.Replace('\', '/'))"
+}
 
 # ---------------------------------------------------------------- 5. explain failures
 if ($importLog -and (Test-Path $importLog)) {
