@@ -60,7 +60,8 @@ function Use-Java25 {
 function Run-Sql($title, $sql) {
     Write-Host ""
     Write-Host "--- $title ---" -ForegroundColor Yellow
-    $sql | docker compose exec -T postgres psql -U praman -d praman
+    # Routed through PowerShell (not straight to the console) so it is recorded in the log file too.
+    $sql | docker compose exec -T postgres psql -U praman -d praman 2>&1 | ForEach-Object { "$_" } | Write-Host
 }
 
 function Run-App($name, $arguments) {
@@ -75,7 +76,7 @@ function Run-App($name, $arguments) {
 Step '1. Java and database'
 if (-not (Use-Java25)) { Stop-Transcript | Out-Null; exit 1 }
 & mvn -v 2>&1 | Select-Object -First 3
-docker compose up -d --wait
+docker compose up -d --wait 2>&1 | ForEach-Object { "$_" } | Write-Host
 if ($LASTEXITCODE -ne 0) {
     Write-Host "Database did not start. Is Docker Desktop running?" -ForegroundColor Red
     Stop-Transcript | Out-Null; exit 1
