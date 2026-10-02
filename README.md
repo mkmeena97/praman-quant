@@ -27,6 +27,19 @@ The local database listens on port 5433 (not 5432, which is often taken or reser
 Database settings come from environment variables (`PRAMAN_DB_URL`, `PRAMAN_DB_USER`,
 `PRAMAN_DB_PASSWORD`). Defaults are for local development only.
 
+## One-command check
+
+`scripts\pq.bat` starts the database, downloads, imports, explains any refused file and prints a database
+report, saving everything to `logs\pq-<time>.txt`. It finds Java 25 by itself.
+
+```
+scripts\pq.bat                                   (small test range)
+scripts\pq.bat -From 2024-07-01 -To 2024-07-19
+scripts\pq.bat -Full                             (2016 until today, resumable)
+scripts\pq.bat -SkipDownload                     (import only)
+scripts\pq.bat -ReportOnly                       (database checks only)
+```
+
 ## Loading NSE price history
 
 ### Downloading the files
