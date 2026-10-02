@@ -16,3 +16,18 @@ jobs:
           cache: maven
       - name: Build and test
         run: mvn -B -ntp verify
+      - name: Report test counts
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET
+          for kind in ("surefire", "failsafe"):
+              t = f = e = s = 0
+              names = []
+              for p in glob.glob(f"target/{kind}-reports/TEST-*.xml"):
+                  r = ET.parse(p).getroot()
+                  t += int(r.get("tests", 0)); f += int(r.get("failures", 0))
+                  e += int(r.get("errors", 0)); s += int(r.get("skipped", 0))
+                  names.append(r.get("name").split(".")[-1])
+              print(f"::notice title={kind}::tests={t} failures={f} errors={e} skipped={s} classes={sorted(names)}")
+          PY
