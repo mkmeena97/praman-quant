@@ -146,24 +146,50 @@ select format, count(*) as days, min(trade_date) as first_day, max(trade_date) a
 from import_file group by format order by 3;
 '@
 
-Run-Sql 'Weekdays with no file between first and last day (holidays, or gaps to investigate)' @'
-select d::date as weekday_without_data, to_char(d, 'Dy') as day
-from generate_series((select min(trade_date) from import_file),
-                     (select max(trade_date) from import_file), interval '1 day') d
-where extract(dow from d) between 1 and 5
-  and not exists (select 1 from import_file f where f.trade_date = d::date)
-order by 1;
+Run-Sql 'Short gaps: weekdays with no file that have data on both sides within 7 days (holidays, or gaps to investigate), per year' @'
+with g as (
+  select d::date as d
+  from generate_series((select min(trade_date) from import_file),
+                       (select max(trade_date) from import_file), interval '1 day') d
+  where extract(dow from d) between 1 and 5
+    and not exists (select 1 from import_file f where f.trade_date = d::date)
+    and exists (select 1 from import_file f where f.trade_date between d::date - 7 and d::date - 1)
+    and exists (select 1 from import_file f where f.trade_date between d::date + 1 and d::date + 7)
+)
+select extract(year from d)::int as year, count(*) as weekdays_without_data from g group by 1 order by 1;
+'@
+
+Run-Sql 'Runs of 3 or more missing weekdays in a row (suspicious, real holiday runs are rarely this long)' @'
+with days as (
+  select d::date as d, row_number() over (order by d) as n
+  from generate_series((select min(trade_date) from import_file),
+                       (select max(trade_date) from import_file), interval '1 day') d
+  where extract(dow from d) between 1 and 5
+), missing as (
+  select d, n from days
+  where not exists (select 1 from import_file f where f.trade_date = days.d)
+    and exists (select 1 from import_file f where f.trade_date between days.d - 7 and days.d - 1)
+    and exists (select 1 from import_file f where f.trade_date between days.d + 1 and days.d + 7)
+)
+select min(d) as from_day, max(d) as to_day, count(*) as weekdays
+from (select d, n - row_number() over (order by n) as grp from missing) x
+group by grp having count(*) >= 3 order by 1;
 '@
 
 Run-Sql 'Data-quality flags by series and check' @'
 select series, check_name, count(*) from dq_flag group by 1,2 order by 3 desc;
 '@
 
-Run-Sql 'Flags on EQ, the only series we will trade (should be few and explainable)' @'
-select * from dq_flag where series = 'EQ' order by trade_date, symbol;
+Run-Sql 'EQ flags per year (EQ is the only series we will trade; expect splits, bonuses and IPO listing days)' @'
+select extract(year from trade_date)::int as year, count(*) as eq_flags
+from dq_flag where series = 'EQ' group by 1 order by 1;
 '@
 
-Run-Sql 'Flags on T0 (price outside the day range)' @'
+Run-Sql 'Latest 25 EQ flags' @'
+select * from dq_flag where series = 'EQ' order by trade_date desc, symbol limit 25;
+'@
+
+Run-Sql 'Flags on T0 (the same-day settlement segment; thin trading, not traded by us)' @'
 select * from dq_flag where series = 'T0' order by trade_date, symbol;
 '@
 
