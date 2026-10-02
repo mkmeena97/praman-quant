@@ -29,6 +29,19 @@ Database settings come from environment variables (`PRAMAN_DB_URL`, `PRAMAN_DB_U
 
 ## Loading NSE price history
 
+### Downloading the files
+
+```
+mvn spring-boot:run "-Dspring-boot.run.arguments=--praman.download.dir=D:\\Pramaan\\bhav --praman.download.from=2024-06-01 --praman.download.to=2024-06-14 --spring.main.web-application-type=none"
+```
+
+Try a short range first. The downloader is slow on purpose (about 2 seconds per file), skips files
+already on disk, remembers holidays in `missing-days.txt`, and can be stopped and restarted. It stops
+with a message if NSE refuses requests or the address pattern stops working. Without `--praman.download.from`
+it starts at 2016-01-01. It only downloads; the load step below puts the files in the database.
+
+### Loading the files
+
 Download the daily equity files (`cmDDMONYYYYbhav.csv.zip` before 9 July 2024, then
 `BhavCopy_NSE_CM_0_0_0_YYYYMMDD_F_0000.csv.zip`) into one folder, then run:
 
