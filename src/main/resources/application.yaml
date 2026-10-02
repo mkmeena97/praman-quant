@@ -6,7 +6,7 @@ spring:
       - classpath:config/risk.yaml
       - classpath:config/costs.yaml
   datasource:
-    url: ${PRAMAN_DB_URL:jdbc:postgresql://localhost:5432/praman}
+    url: ${PRAMAN_DB_URL:jdbc:postgresql://localhost:5433/praman}
     username: ${PRAMAN_DB_USER:praman}
     password: ${PRAMAN_DB_PASSWORD:praman}
 
