@@ -87,6 +87,23 @@ class EqMoveClassIT {
     }
 
     @Test
+    void movesOfAFewTicksAreNoiseNotSplits() {
+        // 0.05 to 0.10 shows as +100%, and 0.10 to 0.05 has a ratio of exactly 2, like a 1-for-1 bonus
+        row(DAY1, "PENNYUP", "EQ", "INE20", "0.05", "0.05", 1);
+        row(DAY1, "PENNYDN", "EQ", "INE21", "0.10", "0.10", 1);
+        row(DAY1, "CHEAP", "EQ", "INE22", "0.40", "0.40", 1);
+        row(DAY2, "PENNYUP", "EQ", "INE20", "0.05", "0.10", 2);
+        row(DAY2, "PENNYDN", "EQ", "INE21", "0.10", "0.05", 2);
+        row(DAY2, "CHEAP", "EQ", "INE22", "0.40", "0.60", 2);
+        for (String s : new String[] {"PENNYUP", "PENNYDN", "CHEAP"}) {
+            flagged(DAY2, s);
+        }
+
+        assertThat(jdbc.queryForList("select distinct class from eq_move_class", String.class))
+                .containsExactly("TICK_NOISE");
+    }
+
+    @Test
     void onlyEqBigMovesAreClassified() {
         row(DAY1, "THIN", "BE", "INE8", "100.00", "100.00", 1);
         row(DAY2, "THIN", "BE", "INE8", "100.00", "300.00", 2);

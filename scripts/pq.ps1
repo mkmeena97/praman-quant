@@ -199,8 +199,9 @@ select class, count(*) as flags,
 from eq_move_class group by 1 order by 2 desc;
 '@
 
-Run-Sql 'Same, per year (listings and splits are expected; "unclear" is what needs a human look)' @'
+Run-Sql 'Same, per year (tick_noise is penny-stock price steps; listings and splits are expected; "unclear" needs a human look)' @'
 select extract(year from trade_date)::int as year,
+       count(*) filter (where class = 'TICK_NOISE') as tick_noise,
        count(*) filter (where class = 'LISTING') as listing,
        count(*) filter (where class = 'SPLIT_OR_BONUS_LIKELY') as split_bonus,
        count(*) filter (where class = 'CONSOLIDATION_LIKELY') as consol,
