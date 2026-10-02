@@ -14,28 +14,33 @@ import org.springframework.stereotype.Component;
 @Component
 /** Runs before any batch job (order 100), so a job can never start on changed, un-versioned config. */
 @Order(0)
-@EnableConfigurationProperties({RiskProperties.class, CostProperties.class})
+@EnableConfigurationProperties({RiskProperties.class, CostProperties.class, UniverseProperties.class})
 public class ConfigVersionGuard implements ApplicationRunner {
 
     static final String RISK_FILE = "config/risk.yaml";
     static final String COSTS_FILE = "config/costs.yaml";
+    static final String UNIVERSE_FILE = "config/universe.yaml";
 
     private final JdbcClient jdbc;
     private final ConfigHasher hasher;
     private final RiskProperties risk;
     private final CostProperties costs;
+    private final UniverseProperties universe;
 
-    ConfigVersionGuard(JdbcClient jdbc, ConfigHasher hasher, RiskProperties risk, CostProperties costs) {
+    ConfigVersionGuard(JdbcClient jdbc, ConfigHasher hasher, RiskProperties risk, CostProperties costs,
+            UniverseProperties universe) {
         this.jdbc = jdbc;
         this.hasher = hasher;
         this.risk = risk;
         this.costs = costs;
+        this.universe = universe;
     }
 
     @Override
     public void run(ApplicationArguments args) {
         check("risk", risk.version(), hasher.sha256(RISK_FILE));
         check("costs", costs.version(), hasher.sha256(COSTS_FILE));
+        check("universe", universe.version(), hasher.sha256(UNIVERSE_FILE));
     }
 
     /** Insert the version if new; if it exists, its stored hash must match. */

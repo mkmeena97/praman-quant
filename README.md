@@ -75,3 +75,7 @@ file changed without a version bump.
 ## Modules
 
 Spring Modulith checks module boundaries on every build (`ModularityTest`).
+
+## Design decisions
+
+Choices that change what the system does are recorded in [docs/decisions.md](docs/decisions.md).

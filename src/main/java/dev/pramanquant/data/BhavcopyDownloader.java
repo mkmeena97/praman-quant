@@ -23,7 +23,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
@@ -39,7 +38,7 @@ import org.springframework.stereotype.Component;
  * has probably changed), it stops and says so instead of carrying on and writing a wrong history.
  */
 @Component
-@Order(BatchExit.RUN_ORDER)
+@Order(100) // batch jobs run in order: download first; the config guard (0) always runs before them
 @ConditionalOnProperty("praman.download.dir")
 class BhavcopyDownloader implements ApplicationRunner {
 
@@ -56,15 +55,12 @@ class BhavcopyDownloader implements ApplicationRunner {
     private final LocalDate from;
     private final LocalDate to;
     private final long delayMs;
-    private final ConfigurableApplicationContext context;
 
     BhavcopyDownloader(
             @Value("${praman.download.dir}") String dir,
             @Value("${praman.download.from:2016-01-01}") LocalDate from,
             @Value("${praman.download.to:#{null}}") LocalDate to,
-            @Value("${praman.download.delay-ms:1500}") long delayMs,
-            ConfigurableApplicationContext context) {
-        this.context = context;
+            @Value("${praman.download.delay-ms:1500}") long delayMs) {
         this.dir = Path.of(dir);
         this.from = from;
         this.to = to != null ? to : LocalDate.now();
@@ -141,7 +137,6 @@ class BhavcopyDownloader implements ApplicationRunner {
         log.info("Download finished: {} new files, {} already on disk, {} known holidays skipped,"
                         + " {} weekdays checked between {} and {}",
                 saved, already, remembered, total, from, to);
-        BatchExit.finishSuccessfully(context);
     }
 
     private boolean exists(BhavcopyUrls.Candidate c) {

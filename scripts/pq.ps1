@@ -68,7 +68,7 @@ function Run-App($name, $arguments) {
     $log = Join-Path (Get-Location) "logs\app-$name.txt"
     & mvn -B -ntp spring-boot:run "-Dspring-boot.run.arguments=$arguments --spring.main.web-application-type=none" 2>&1 |
         Tee-Object -FilePath $log |
-        ForEach-Object { if ($_ -match 'Bhavcopy|WARN|ERROR|BUILD|Exception') { Write-Host $_ } }
+        ForEach-Object { if ($_ -match 'Bhavcopy|Universe|WARN|ERROR|BUILD|Exception') { Write-Host $_ } }
     return $log
 }
 
@@ -97,16 +97,16 @@ if (-not $ReportOnly) {
     }
 
     # ------------------------------------------------------------ 4. import
-    Step '4. Import into the database'
-    $importLog = Run-App 'import' "--praman.import.dir=$dirArg"
+    Step '4. Import into the database, then rebuild the monthly universe'
+    $importLog = Run-App 'import' "--praman.import.dir=$dirArg --praman.universe.build=true"
 }
 else {
     # Database changes (Flyway migrations) are applied when the application starts, so even a report-only
     # run starts it once, against an empty folder, to bring the database up to date. Takes a few seconds.
-    Step '2. Apply any pending database migrations'
+    Step '2. Apply any pending database migrations and rebuild the monthly universe'
     $empty = Join-Path (Get-Location) 'logs\empty'
     New-Item -ItemType Directory -Force -Path $empty | Out-Null
-    $null = Run-App 'migrate' "--praman.import.dir=$($empty.Replace('\', '/'))"
+    $null = Run-App 'migrate' "--praman.import.dir=$($empty.Replace('\', '/')) --praman.universe.build=true"
 }
 
 # ---------------------------------------------------------------- 5. explain failures
@@ -215,6 +215,52 @@ Run-Sql 'The 25 largest moves nobody can explain from prices (check these first)
 select trade_date, symbol, prev_close, close, change_pct, days_since_prev_trade as gap_days, class
 from eq_move_class where class in ('DROP_UNCLEAR', 'RISE_UNCLEAR')
 order by abs(change_pct) desc limit 25;
+'@
+
+Run-Sql 'Universe: months built and members per month (rules in config/universe.yaml)' @'
+select count(*) as months, min(effective_from) as first_month, max(effective_from) as last_month,
+       min(members) as smallest, max(members) as largest, max(rule_version) as rule_version
+from universe_build;
+'@
+
+Run-Sql 'Universe turnover: stocks entering per month, per year (lower means a steadier universe)' @'
+with prev as (
+  select b.effective_from,
+         (select max(x.effective_from) from universe_build x where x.effective_from < b.effective_from) as prev_from
+  from universe_build b
+)
+select extract(year from p.effective_from)::int as year,
+       round(avg((select count(*) from universe_member u
+                   where u.effective_from = p.effective_from
+                     and not exists (select 1 from universe_member q
+                                      where q.effective_from = p.prev_from and q.symbol = u.symbol))), 1)
+         as avg_entering_per_month
+from prev p where p.prev_from is not null
+group by 1 order by 1;
+'@
+
+Run-Sql 'Latest universe: top 10 and the cut-off (rank 500)' @'
+select rank, symbol, isin, median_traded_value, days_traded, last_close
+from universe_member
+where effective_from = (select max(effective_from) from universe_build) and (rank <= 10 or rank >= 499)
+order by rank;
+'@
+
+Run-Sql 'EQ flags on universe stocks only, by likely reason (these are the ones that matter for trading)' @'
+select c.class, count(*) as flags
+from eq_move_class c
+join universe_calendar uc on uc.trade_date = c.trade_date
+join universe_member m on m.effective_from = uc.effective_from and m.symbol = c.symbol
+group by 1 order by 2 desc;
+'@
+
+Run-Sql 'Largest unexplained moves on universe stocks (check these first)' @'
+select c.trade_date, c.symbol, c.prev_close, c.close, c.change_pct, m.rank as universe_rank, c.class
+from eq_move_class c
+join universe_calendar uc on uc.trade_date = c.trade_date
+join universe_member m on m.effective_from = uc.effective_from and m.symbol = c.symbol
+where c.class in ('DROP_UNCLEAR', 'RISE_UNCLEAR')
+order by abs(c.change_pct) desc limit 25;
 '@
 
 Run-Sql 'T0 flags (the same-day settlement segment; thin trading, not traded by us)' @'

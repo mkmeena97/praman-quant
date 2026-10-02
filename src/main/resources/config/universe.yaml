@@ -1,0 +1,13 @@
+# Which stocks the system may consider on each date.
+# Decision 2026-10-02: the top stocks by liquidity, computed from our own price history, instead of index
+# membership (a free point-in-time membership history is not available). Rebuilt for the first trading day
+# of every month using only the trading days before it, so a backtest can never pick a stock because of
+# something that happened later. Any edit to this file needs a version bump.
+praman:
+  universe:
+    version: 1
+    size: 500                # members per month
+    lookback-days: 60        # trading days before the rebalance day
+    min-days-traded: 54      # must have traded on at least this many of them (90%)
+    min-last-close: 10       # rupees; keeps penny stocks out
+    isin-prefix: INE         # company shares only; ETFs and mutual fund units start with INF

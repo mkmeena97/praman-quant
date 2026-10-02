@@ -5,6 +5,7 @@ spring:
     import:
       - classpath:config/risk.yaml
       - classpath:config/costs.yaml
+      - classpath:config/universe.yaml
   datasource:
     url: ${PRAMAN_DB_URL:jdbc:postgresql://localhost:5433/praman}
     username: ${PRAMAN_DB_USER:praman}
