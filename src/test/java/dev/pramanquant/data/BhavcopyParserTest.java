@@ -168,4 +168,35 @@ class BhavcopyParserTest {
         });
         assertThat(f.rows().get(0).open()).isEqualTo(new BigDecimal("920.10"));
     }
+
+    // Real rows from the 8 July 2024 file: an EQ stock with a last price, and an NCD (series AT) without one.
+    private static final String JULY_NAME = "BhavCopy_NSE_CM_0_0_0_20240708_F_0000.csv";
+    private static final String EQ_ROW = "2024-07-08,2024-07-08,CM,NSE,STK,3965,INE474C01023,REMSONSIND,EQ,,,,,"
+            + "REMSONS INDUSTRIES LTD,200.00,211.00,197.20,202.40,201.85,207.55,,202.00,,,105967,21348357.00,2783,F1,1,,,,,";
+    private static final String NCD_ROW = "2024-07-08,2024-07-08,CM,NSE,STK,17505,INE148I07OO1,IBHFZC25B,AT,,,,,"
+            + "SEC RE NCD SR III,1044.00,1050.60,1044.00,1047.79,,1045.00,,1047.79,,,60,62832.38,3,F1,1,,,,,";
+
+    private static String julyFile(String... rows) throws IOException {
+        String header = fixture(NEW_NAME).split("\n")[0];
+        return header + "\n" + String.join("\n", rows) + "\n";
+    }
+
+    @Test
+    void aBlankLastPriceOnADebtSeriesMeansNotReported() throws Exception {
+        ParsedFile f = parse(JULY_NAME, julyFile(EQ_ROW, NCD_ROW));
+
+        DailyPrice ncd = f.rows().stream().filter(r -> r.symbol().equals("IBHFZC25B")).findFirst().orElseThrow();
+        assertThat(ncd.last()).isEqualTo(new BigDecimal("0.00"));
+        assertThat(ncd.close()).isEqualTo(new BigDecimal("1047.79"));
+        DailyPrice eq = f.rows().stream().filter(r -> r.symbol().equals("REMSONSIND")).findFirst().orElseThrow();
+        assertThat(eq.last()).isEqualTo(new BigDecimal("201.85"));
+    }
+
+    @Test
+    void aBlankLastPriceOnEqIsStillRefused() throws Exception {
+        String blankEq = EQ_ROW.replace(",201.85,", ",,");
+        assertThatThrownBy(() -> parse(JULY_NAME, julyFile(blankEq, NCD_ROW)))
+                .isInstanceOf(BhavcopyParseException.class)
+                .hasMessageContaining("last is not a plain number");
+    }
 }

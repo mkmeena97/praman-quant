@@ -105,7 +105,7 @@ public final class BhavcopyParser {
                     price(fileName, lineNo, "high", f[c.high()]),
                     price(fileName, lineNo, "low", f[c.low()]),
                     price(fileName, lineNo, "close", f[c.close()]),
-                    price(fileName, lineNo, "last", f[c.last()]),
+                    lastPrice(fileName, lineNo, series, f[c.last()]),
                     price(fileName, lineNo, "previous close", f[c.prevClose()]),
                     whole(fileName, lineNo, "traded quantity", f[c.qty()]),
                     price(fileName, lineNo, "traded value", f[c.value()]),
@@ -136,6 +136,19 @@ public final class BhavcopyParser {
             throw new BhavcopyParseException(fileName + ": the date in the file name is not a real date");
         }
         return null;
+    }
+
+    /**
+     * The last traded price. Debt and other thinly traded series can have no last price: the old layout
+     * prints 0.00 and the new layout (seen from July 2024) leaves the field empty. Both mean "not
+     * reported" and are stored as 0.00. On EQ, the series we trade, an empty last price is not expected,
+     * so it is still refused rather than guessed.
+     */
+    private static BigDecimal lastPrice(String file, int line, String series, String raw) {
+        if (raw.trim().isEmpty() && !series.equals("EQ")) {
+            return BigDecimal.ZERO.setScale(2);
+        }
+        return price(file, line, "last", raw);
     }
 
     private static LocalDate oldDate(String file, int line, String s) {
