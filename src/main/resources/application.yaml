@@ -1,0 +1,17 @@
+spring:
+  application:
+    name: praman-quant
+  config:
+    import:
+      - classpath:config/risk.yaml
+      - classpath:config/costs.yaml
+  datasource:
+    url: ${PRAMAN_DB_URL:jdbc:postgresql://localhost:5432/praman}
+    username: ${PRAMAN_DB_USER:praman}
+    password: ${PRAMAN_DB_PASSWORD:praman}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health

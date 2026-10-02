@@ -1,0 +1,17 @@
+# Indian equity delivery charges (roadmap: "Backtesting and validation").
+# Zerodha rates, last reviewed 2026-09-29. Re-check every quarter.
+# All *-pct values are percentages of traded value. SEBI fee is Rs 10 per crore.
+# Any edit to this file needs a version bump.
+praman:
+  costs:
+    version: 1
+    delivery:
+      brokerage-pct: 0
+      stt-buy-pct: 0.1
+      stt-sell-pct: 0.1
+      exchange-pct: 0.00307
+      sebi-pct: 0.0001
+      stamp-duty-buy-pct: 0.015
+      gst-pct: 18
+      dp-charge-per-sell: 15.34
+      slippage-per-side-pct: 0.1
