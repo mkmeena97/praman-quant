@@ -9,7 +9,7 @@
   scripts\pq.bat -SkipDownload                     # only import what is already in the folder
   scripts\pq.bat -ReportOnly                       # only print the database checks
 
-  Everything printed is also saved to logs\pq-<time>.txt. Attach that one file when asking for help.
+  Everything printed is also saved to logs\pq-latest.txt (replaced on every run). Attach that one file.
 #>
 param(
     [string]$Dir = 'D:\Pramaan\bhav',
@@ -23,9 +23,11 @@ param(
 $ErrorActionPreference = 'Continue'
 Set-Location (Split-Path -Parent $PSScriptRoot)
 New-Item -ItemType Directory -Force -Path 'logs' | Out-Null
-$stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
-$logFile = Join-Path (Get-Location) "logs\pq-$stamp.txt"
-Start-Transcript -Path $logFile | Out-Null
+# Fixed names: each run replaces the previous logs, so there is only ever one set and one file to attach.
+Get-ChildItem 'logs' -File -ErrorAction SilentlyContinue |
+    Where-Object { $_.Name -match '^(pq|app)-.*\.txt$' } | Remove-Item -Force -ErrorAction SilentlyContinue
+$logFile = Join-Path (Get-Location) 'logs\pq-latest.txt'
+Start-Transcript -Path $logFile -Force | Out-Null
 
 if ($Full) { $From = '2016-01-01'; $To = (Get-Date -Format 'yyyy-MM-dd') }
 New-Item -ItemType Directory -Force -Path $Dir | Out-Null
@@ -61,8 +63,8 @@ function Run-Sql($title, $sql) {
     $sql | docker compose exec -T postgres psql -U praman -d praman
 }
 
-function Run-App($arguments) {
-    $log = Join-Path (Get-Location) "logs\app-$stamp-$([guid]::NewGuid().ToString('N').Substring(0,6)).txt"
+function Run-App($name, $arguments) {
+    $log = Join-Path (Get-Location) "logs\app-$name.txt"
     & mvn -B -ntp spring-boot:run "-Dspring-boot.run.arguments=$arguments --spring.main.web-application-type=none" 2>&1 |
         Tee-Object -FilePath $log |
         ForEach-Object { if ($_ -match 'Bhavcopy|WARN|ERROR|BUILD|Exception') { Write-Host $_ } }
@@ -84,7 +86,7 @@ if (-not $ReportOnly) {
     # ------------------------------------------------------------ 2. download
     if (-not $SkipDownload) {
         Step "2. Download $From to $To into $Dir"
-        $null = Run-App "--praman.download.dir=$dirArg --praman.download.from=$From --praman.download.to=$To"
+        $null = Run-App 'download' "--praman.download.dir=$dirArg --praman.download.from=$From --praman.download.to=$To"
     }
     Step '3. Folder contents'
     $files = Get-ChildItem $Dir -File | Where-Object { $_.Name -match '\.(zip|csv)$' }
@@ -95,7 +97,7 @@ if (-not $ReportOnly) {
 
     # ------------------------------------------------------------ 4. import
     Step '4. Import into the database'
-    $importLog = Run-App "--praman.import.dir=$dirArg"
+    $importLog = Run-App 'import' "--praman.import.dir=$dirArg"
 }
 
 # ---------------------------------------------------------------- 5. explain failures

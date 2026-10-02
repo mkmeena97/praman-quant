@@ -30,7 +30,7 @@ Database settings come from environment variables (`PRAMAN_DB_URL`, `PRAMAN_DB_U
 ## One-command check
 
 `scripts\pq.bat` starts the database, downloads, imports, explains any refused file and prints a database
-report, saving everything to `logs\pq-<time>.txt`. It finds Java 25 by itself.
+report, saving everything to `logs\pq-latest.txt`. It finds Java 25 by itself.
 
 ```
 scripts\pq.bat                                   (small test range)
