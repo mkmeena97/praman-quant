@@ -25,7 +25,7 @@ mvn spring-boot:run
 
 The local database listens on port 5433 (not 5432, which is often taken or reserved on Windows).
 Database settings come from environment variables (`PRAMAN_DB_URL`, `PRAMAN_DB_USER`,
-`PRAMAN_DB_PASSWORD`). Defaults are for local development only. Never commit secrets.
+`PRAMAN_DB_PASSWORD`). Defaults are for local development only.
 
 ## Config
 
