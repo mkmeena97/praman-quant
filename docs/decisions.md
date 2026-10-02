@@ -3,6 +3,23 @@
 Short records of choices that change what the system does, newest first. Each says what was decided, why,
 and what would make us revisit it.
 
+## 2026-10-02 — Horizons: swing and long term now, intraday later; capital split into risk buckets
+
+**Decision.** The user chooses a horizon (swing: days to weeks; long term: months, up to 6) and a risk appetite
+(conservative, moderate, aggressive). Capital is split into three buckets, measured by price risk (volatility,
+worst past fall), not labels. Starting splits, core / growth / aggressive: conservative 75/20/5, moderate
+60/30/10, aggressive 40/40/20. They are tested in phase 3 against a single-bucket portfolio, then versioned as
+config. The recommendation card shows the portfolio's worst loss if every stop is hit and how the mix behaved
+in past stress periods. Intraday is deferred until after the live pilot.
+
+**Why.** Both horizons work on the free daily data we already hold. Intraday needs minute data, a different cost
+model, and is the least forgiving of errors. Buckets make the risk mix visible; the per-trade loss limit already
+gives risky stocks smaller positions. A mix gives steadier results, not higher profit: in a crash most stocks fall
+together, so the card shows measured stress numbers rather than a promise.
+
+**Revisit if** phase 3 tests show the buckets add nothing over plain risk-based sizing, or minute data becomes
+available and the live pilot is done.
+
 ## 2026-10-02 — Corporate actions come from NSE's daily PR archive
 
 **Decision.** Official corporate actions are read from `bcddmmyyyy.csv` inside NSE's daily
