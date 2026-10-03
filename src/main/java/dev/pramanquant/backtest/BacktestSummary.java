@@ -15,6 +15,11 @@ public final class BacktestSummary {
 
     private BacktestSummary() {}
 
+    /** "Rs 9,507.45": plain ASCII, so it reads correctly in any console. */
+    static String rs(Money m) {
+        return String.format("Rs %,.2f", m.amount());
+    }
+
     public static List<String> lines(String strategy, BacktestSettings settings, BacktestResult r,
             NavigableMap<java.time.LocalDate, BigDecimal> benchmark) {
         List<String> out = new ArrayList<>();
@@ -47,7 +52,9 @@ public final class BacktestSummary {
         Money dividends = Money.ZERO;
         int won = 0;
         Map<ExitReason, Integer> reasons = new EnumMap<>(ExitReason.class);
+        List<BigDecimal> positionSizes = new ArrayList<>();
         for (Trade t : r.trades()) {
+            positionSizes.add(t.entryPrice().times(t.entryQuantity()).amount());
             charges = charges.plus(t.buyCharges()).plus(t.sellCharges());
             dividends = dividends.plus(t.dividends());
             reasons.merge(t.exitReason(), 1, Integer::sum);
@@ -61,7 +68,7 @@ public final class BacktestSummary {
             }
         }
         out.add("Backtest " + strategy + ": " + first.date() + " to " + last.date() + String.format(" (%.1f years)", years));
-        out.add("Money: started with " + start + ", ended with " + end + String.format(
+        out.add("Money: started with " + rs(start) + ", ended with " + rs(end) + String.format(
                 " (%+.1f%% in total, %+.1f%% a year), after all charges and slippage, before tax", totalReturn * 100,
                 cagr * 100));
         var b0 = benchmark.ceilingEntry(first.date());
@@ -83,9 +90,21 @@ public final class BacktestSummary {
             out.add(String.format("Won %d of %d (%.0f%%). Profit factor (gross wins / gross losses): %s."
                     + " Average per trade: %s", won, closed.size(), 100.0 * won / closed.size(),
                     pf == null ? "no losses" : pf.toPlainString(),
-                    Money.of(net.amount().divide(BigDecimal.valueOf(closed.size()), 2, RoundingMode.HALF_UP))));
+                    rs(Money.of(net.amount().divide(BigDecimal.valueOf(closed.size()), 2, RoundingMode.HALF_UP)))));
         }
-        out.add("Charges paid: " + charges + ". Dividends received: " + dividends);
+        Money allPnl = Money.ZERO;
+        for (Trade t : r.trades()) {
+            allPnl = allPnl.plus(t.netPnl());
+        }
+        out.add("Result of all trades: " + rs(allPnl.plus(charges)) + " before charges (slippage included), "
+                + rs(charges) + " charges, " + rs(allPnl) + " net. Dividends received: " + rs(dividends));
+        if (!positionSizes.isEmpty()) {
+            positionSizes.sort(null);
+            out.add("Position size: median " + rs(Money.of(positionSizes.get(positionSizes.size() / 2)))
+                    + ", smallest tenth below " + rs(Money.of(positionSizes.get(positionSizes.size() / 10)))
+                    + ". Charges on a typical buy and sell: about " + rs(Money.of(charges.amount().divide(
+                            BigDecimal.valueOf(r.trades().size()), 2, RoundingMode.HALF_UP))));
+        }
         out.add("How trades ended: " + reasons);
         out.add("Why candidates were not traded:");
         r.noTradeReasons().entrySet().stream().sorted(Map.Entry.<String, Integer>comparingByValue().reversed())

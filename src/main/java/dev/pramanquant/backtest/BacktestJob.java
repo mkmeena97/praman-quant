@@ -1,5 +1,6 @@
 package dev.pramanquant.backtest;
 
+import dev.pramanquant.config.CostProperties;
 import dev.pramanquant.config.PlanProperties;
 import dev.pramanquant.config.RiskProperties;
 import dev.pramanquant.costs.CostModel;
@@ -38,6 +39,7 @@ class BacktestJob implements ApplicationRunner {
 
     private final MarketDataLoader loader;
     private final CostModel costs;
+    private final CostProperties costProps;
     private final PlanProperties plans;
     private final RiskProperties risk;
     private final String strategyName;
@@ -46,7 +48,8 @@ class BacktestJob implements ApplicationRunner {
     private final Money capital;
     private final String outDir;
 
-    BacktestJob(MarketDataLoader loader, CostModel costs, PlanProperties plans, RiskProperties risk,
+    BacktestJob(MarketDataLoader loader, CostModel costs, CostProperties costProps, PlanProperties plans,
+            RiskProperties risk,
             @Value("${praman.backtest.run}") String strategyName,
             @Value("${praman.backtest.from:2016-04-01}") LocalDate from,
             @Value("${praman.backtest.to:9999-12-31}") LocalDate to,
@@ -54,6 +57,7 @@ class BacktestJob implements ApplicationRunner {
             @Value("${praman.backtest.out-dir:}") String outDir) {
         this.loader = loader;
         this.costs = costs;
+        this.costProps = costProps;
         this.plans = plans;
         this.risk = risk;
         this.strategyName = strategyName;
@@ -75,8 +79,8 @@ class BacktestJob implements ApplicationRunner {
                 ? data.calendar().day(data.calendar().size() - 1) : to;
         BacktestSettings settings = new BacktestSettings(from, end, capital);
         log.info("Backtest starting: {} from {} to {} with {}, costs: {}, risk profile: {} (config versions: risk {},"
-                + " costs, plans {})", strategy.name(), from, end, capital, costs.broker(), risk.profile(),
-                risk.version(), plans.version());
+                + " costs {}, plans {})", strategy.name(), from, end, BacktestSummary.rs(capital), costs.broker(),
+                risk.profile(), risk.version(), costProps.version(), plans.version());
         long t0 = System.currentTimeMillis();
         BacktestResult result = new BacktestEngine(data, strategy, new TradePlanner(plans),
                 new PositionSizer(risk, costs), costs,

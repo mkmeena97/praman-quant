@@ -142,3 +142,14 @@ because websites show the last traded price, while NSE's official close is the a
   Then max 4 positions and 3% total open risk block new trades. Drawdown brakes, sector and correlation limits,
   confidence scaling and the EV check come with the risk and strategy phases.
 - **Not yet:** dividends without an amount are not paid (pessimistic); taxes are not deducted.
+
+## First real backtest: 55-day breakout, Rs 50,000, Upstox (3 Oct 2026)
+
+Rs 50,000 became Rs 9,507 (-81%) from April 2016, against Nifty 50 +191%. 488 trades: -Rs 4,383 before
+charges (slippage included), -Rs 36,110 in charges. The engine checks out; two real causes:
+1. The breakout rule with this plan has no edge before costs (18% of trades reached the target).
+2. Fixed charges swamp small positions: wide breakout stops (median 7.8%) let the Rs 375 loss limit buy only
+   about Rs 1,400 of stock (median), and Rs 75 of charges per round trip is 5% of that. As equity fell the
+   positions shrank further; from 2022 not even one share fitted the loss limit, so trading stopped.
+Consequence: the expected-value check (costs as a share of the loss at stop) and a minimum position size are
+needed before any rule is judged, and small capital needs fewer, larger positions or a cheaper broker.
