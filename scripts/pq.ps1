@@ -342,6 +342,40 @@ from adj_event where status = 'NOT_CONFIRMED'
 order by abs(ln(observed_vs_expected)) desc limit 25;
 '@
 
+Run-Sql 'Hand-added corporate actions (config: data/manual-corp-actions.csv) and whether the prices confirm them' @'
+select ca.symbol, ca.ex_date, ca.purpose, coalesce(e.status, 'NO EVENT') as status, e.observed_vs_expected
+from corp_action ca
+left join adj_event e on e.symbol = ca.symbol and e.ex_date = ca.ex_date
+where ca.source = 'MANUAL'
+order by ca.ex_date;
+'@
+
+Run-Sql 'Split and bonus records whose numbers could not be read (NSE cuts the text at 25 characters). Universe stocks need a hand-added entry' @'
+select ca.ex_date, ca.symbol, ca.purpose,
+       ca.symbol in (select symbol from universe_member) as ever_in_universe,
+       round((select q.close from price_raw q where q.symbol = ca.symbol and q.series = 'EQ' and q.trade_date >= ca.ex_date
+               order by q.trade_date limit 1)
+           / nullif((select q.close from price_raw q where q.symbol = ca.symbol and q.series = 'EQ' and q.trade_date < ca.ex_date
+               order by q.trade_date desc limit 1), 0), 4) as price_ratio_on_ex_date,
+       exists (select 1 from adj_event e where e.symbol = ca.symbol and e.ex_date = ca.ex_date and e.status = 'CONFIRMED')
+           as covered_by_a_confirmed_event
+from corp_action_live ca
+join corp_action_part p using (symbol, series, ex_date, purpose)
+where ca.series = 'EQ' and not ca.withdrawn and ca.source = 'NSE'
+  and p.kind in ('SPLIT', 'CONSOLIDATION', 'BONUS') and p.label = 'numbers not understood'
+order by 4 desc, 6, 1;
+'@
+
+Run-Sql 'Split-like moves on universe stocks with no confirmed event (each needs a hand-added entry or a reason)' @'
+select c.trade_date, c.symbol, c.prev_close, c.close, round(c.close / nullif(c.prev_close, 0), 4) as ratio
+from eq_move_class c
+join universe_calendar uc on uc.trade_date = c.trade_date
+join universe_member m on m.effective_from = uc.effective_from and m.symbol = c.symbol
+where c.class in ('SPLIT_OR_BONUS_LIKELY', 'CONSOLIDATION_LIKELY')
+  and not exists (select 1 from adj_event e where e.symbol = c.symbol and e.ex_date = c.trade_date and e.status = 'CONFIRMED')
+order by c.trade_date;
+'@
+
 Run-Sql 'Adjusted series check: universe stocks with a one-day move over 35% after adjustment, per year (real crashes, demergers, special dividends remain)' @'
 with r as (
   select a.symbol, a.trade_date, a.close,

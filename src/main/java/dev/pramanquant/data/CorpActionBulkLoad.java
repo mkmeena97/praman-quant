@@ -35,13 +35,16 @@ class CorpActionBulkLoad implements ApplicationRunner {
 
     private final CorpActionImporter importer;
     private final CorpActionParts parts;
+    private final ManualCorpActions manual;
     private final BatchFailures batchFailures;
     private final String dir;
 
-    CorpActionBulkLoad(CorpActionImporter importer, CorpActionParts parts, BatchFailures batchFailures,
+    CorpActionBulkLoad(CorpActionImporter importer, CorpActionParts parts, ManualCorpActions manual,
+            BatchFailures batchFailures,
             @Value("${praman.import.pr-dir}") String dir) {
         this.importer = importer;
         this.parts = parts;
+        this.manual = manual;
         this.batchFailures = batchFailures;
         this.dir = dir;
     }
@@ -84,6 +87,12 @@ class CorpActionBulkLoad implements ApplicationRunner {
         }
         log.info("CorpAction import finished: {} loaded, {} already loaded, {} known bad skipped, {} failed",
                 imported, skipped, knownBadSkipped, failures.size());
+        try {
+            manual.reload();
+        } catch (RuntimeException e) {
+            failures.add(e.getMessage());
+            log.warn("Manual corporate actions not loaded: {}", e.getMessage());
+        }
         parts.rebuild();
         // Recorded, not thrown: later jobs in this run still go ahead, and the run ends with an error.
         batchFailures.add("corporate-action import", failures);

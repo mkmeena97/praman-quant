@@ -1,0 +1,8 @@
+# Corporate actions missing from (or cut short in) NSE's PR archive, added by hand.
+# One line per action: symbol,ex_date (yyyy-mm-dd),purpose,source
+# The purpose is written the way NSE writes it, so the same parser reads it. The source says where the fact was
+# checked (an exchange announcement). An entry is applied only if the prices on the ex-date confirm it.
+# Add a line only after checking the company's announcement on nseindia.com or bseindia.com.
+symbol,ex_date,purpose,source
+SHRIRAMFIN,2025-01-10,FV SPLIT FROM RS 10 TO RS 2,Not in the PR archive. Split of each Rs 10 share into five Rs 2 shares; record date 10 Jan 2025 (company announcement on NSE)
+CONCOR,2018-06-26,FV SPLIT FROM RS 10 TO RS 5,PR archive text cut short at 25 characters: 'FV SPLT FRM RS 10/- TO RS'. Split of each Rs 10 share into two Rs 5 shares (company announcement on NSE)
