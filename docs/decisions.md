@@ -9,9 +9,10 @@ and what would make us revisit it.
 bhavcopy PREVCLOSE is already the post-split figure. Anything that measures a jump across an ex-date, and the
 adjusted-price builder, must use the previous trading day's actual close from `price_raw`, never PREVCLOSE.
 
-**Withdrawn actions.** NSE lists an announced action in every daily PR file up to its ex-date. An action that
-stops being listed before its ex-date was moved or cancelled (`corp_action_live.withdrawn`); only live actions
-are used.
+**Withdrawn actions.** NSE lists an announced action in the daily PR files until its ex-date (in parts of 2023
+only until the day before). An action that stops being listed on a day strictly before its ex-date was moved or
+cancelled (`corp_action_live.withdrawn`, rule corrected in V8 after the first version hid most of 2023's splits);
+only live actions are used.
 
 **A run finishes all its jobs.** A failed file is recorded and the run ends with an error after every job has
 run, so a corporate-action problem no longer stops the universe build.
