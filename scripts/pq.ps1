@@ -71,7 +71,7 @@ function Run-App($name, $arguments) {
     $log = Join-Path (Get-Location) "logs\app-$name.txt"
     & mvn -B -ntp spring-boot:run "-Dspring-boot.run.arguments=$arguments --spring.main.web-application-type=none" 2>&1 |
         Tee-Object -FilePath $log |
-        ForEach-Object { if ($_ -match 'Bhavcopy|Archive|CorpAction|Corporate|Universe|WARN|ERROR|BUILD|Exception') { Write-Host $_ } }
+        ForEach-Object { if ($_ -match 'Bhavcopy|Archive|CorpAction|Corporate|Adjusted|Universe|WARN|ERROR|BUILD|Exception') { Write-Host $_ } }
     return $log
 }
 
@@ -102,16 +102,16 @@ if (-not $ReportOnly) {
     }
 
     # ------------------------------------------------------------ 4. import
-    Step '4. Import prices and corporate actions, then rebuild the monthly universe'
-    $importLog = Run-App 'import' "--praman.import.dir=$dirArg --praman.import.pr-dir=$prArg --praman.universe.build=true"
+    Step '4. Import prices and corporate actions, then rebuild adjusted prices and the monthly universe'
+    $importLog = Run-App 'import' "--praman.import.dir=$dirArg --praman.import.pr-dir=$prArg --praman.adjust.build=true --praman.universe.build=true"
 }
 else {
     # Database changes (Flyway migrations) are applied when the application starts, so even a report-only
     # run starts it once, against an empty folder, to bring the database up to date. Takes a few seconds.
-    Step '2. Apply pending database migrations, re-read corporate actions, rebuild the universe'
+    Step '2. Apply pending database migrations, re-read corporate actions, rebuild adjusted prices and the universe'
     $empty = Join-Path (Get-Location) 'logs\empty'
     New-Item -ItemType Directory -Force -Path $empty | Out-Null
-    $null = Run-App 'migrate' "--praman.import.dir=$($empty.Replace('\', '/')) --praman.import.pr-dir=$($empty.Replace('\', '/')) --praman.universe.build=true"
+    $null = Run-App 'migrate' "--praman.import.dir=$($empty.Replace('\', '/')) --praman.import.pr-dir=$($empty.Replace('\', '/')) --praman.adjust.build=true --praman.universe.build=true"
 }
 
 # ---------------------------------------------------------------- 5. explain failures
@@ -323,49 +323,69 @@ where ca.series = 'EQ' and (p.kind is null or p.label in ('numbers not understoo
 group by 1, 2 order by 3 desc limit 25;
 '@
 
-Run-Sql 'Check: did the price jump by the official split/bonus ratio? (EQ, live actions, against the previous day actual close)' @'
-with ev as (
-  select symbol, ex_date, exp(sum(ln(f))) as factor
-  from (select distinct ca.symbol, ca.ex_date, p.kind, p.price_factor as f
-        from corp_action_live ca join corp_action_part p using (symbol, series, ex_date, purpose)
-        where ca.series = 'EQ' and not ca.withdrawn
-          and p.kind in ('SPLIT', 'CONSOLIDATION', 'BONUS') and p.price_factor is not null) d
-  group by 1, 2
-), obs as (
-  select ev.*, t.close,
-         (select q.close from price_raw q
-           where q.symbol = ev.symbol and q.series = 'EQ' and q.trade_date < ev.ex_date
-           order by q.trade_date desc limit 1) as prev_actual
-  from ev left join price_raw t on t.trade_date = ev.ex_date and t.symbol = ev.symbol and t.series = 'EQ'
-)
-select case when close is null then 'no EQ trade on the ex-date'
-            when prev_actual is null then 'no earlier EQ trade'
-            when prev_actual / close * factor between 0.8 and 1.25 then 'price moved as expected (within 20%)'
-            else 'price did NOT move as expected' end as result,
-       count(*) as events
-from obs group by 1 order by 2 desc;
+Run-Sql 'Adjusted prices: official split/bonus events and whether the actual prices confirm them (only CONFIRMED are applied)' @'
+select status, count(*) as events,
+       count(*) filter (where symbol in (select symbol from universe_member)) as on_universe_stocks
+from adj_event group by 1 order by 2 desc;
 '@
 
-Run-Sql 'Official split/bonus events where the price did NOT move as expected (largest gaps first)' @'
-with ev as (
-  select symbol, ex_date, exp(sum(ln(f))) as factor, string_agg(distinct purpose, ' | ') as purposes
-  from (select distinct ca.symbol, ca.ex_date, ca.purpose, p.kind, p.price_factor as f
-        from corp_action_live ca join corp_action_part p using (symbol, series, ex_date, purpose)
-        where ca.series = 'EQ' and not ca.withdrawn
-          and p.kind in ('SPLIT', 'CONSOLIDATION', 'BONUS') and p.price_factor is not null) d
-  group by 1, 2
-), obs as (
-  select ev.*, t.close,
-         (select q.close from price_raw q
-           where q.symbol = ev.symbol and q.series = 'EQ' and q.trade_date < ev.ex_date
-           order by q.trade_date desc limit 1) as prev_actual
-  from ev join price_raw t on t.trade_date = ev.ex_date and t.symbol = ev.symbol and t.series = 'EQ'
+Run-Sql 'Events NOT applied because the prices do not confirm them (largest gaps first)' @'
+select ex_date, symbol, purposes, round(factor, 4) as factor, prev_date, prev_close, next_date, next_close,
+       observed_vs_expected
+from adj_event where status = 'NOT_CONFIRMED'
+order by abs(ln(observed_vs_expected)) desc limit 25;
+'@
+
+Run-Sql 'Adjusted series check: universe stocks with a one-day move over 35% after adjustment, per year (real crashes, demergers, special dividends remain)' @'
+with r as (
+  select a.symbol, a.trade_date, a.close,
+         lag(a.close) over (partition by a.symbol order by a.trade_date) as prev
+  from price_adj a
+), big as (
+  select r.* from r
+  join universe_calendar uc on uc.trade_date = r.trade_date
+  join universe_member m on m.effective_from = uc.effective_from and m.symbol = r.symbol
+  where r.prev > 0 and abs(r.close / r.prev - 1) > 0.35
 )
-select ex_date, symbol, purposes, round(factor, 4) as factor, prev_actual, close,
-       round(prev_actual / close * factor, 3) as observed_vs_expected
-from obs
-where prev_actual is not null and prev_actual / close * factor not between 0.8 and 1.25
-order by abs(ln(prev_actual / close * factor)) desc limit 25;
+select extract(year from trade_date)::int as year, count(*) as big_moves from big group by 1 order by 1;
+'@
+
+Run-Sql 'The 25 largest one-day moves left in adjusted universe prices (each should have a real-world reason)' @'
+with r as (
+  select a.symbol, a.trade_date, a.close,
+         lag(a.close) over (partition by a.symbol order by a.trade_date) as prev
+  from price_adj a
+)
+select r.trade_date, r.symbol, round(r.prev, 2) as prev_adj_close, round(r.close, 2) as adj_close,
+       round((r.close / r.prev - 1) * 100, 1) as change_pct,
+       (select string_agg(distinct ca.purpose, ' | ') from corp_action_live ca
+         where ca.symbol = r.symbol and ca.series = 'EQ' and ca.ex_date = r.trade_date and not ca.withdrawn) as official_action_that_day
+from r
+join universe_calendar uc on uc.trade_date = r.trade_date
+join universe_member m on m.effective_from = uc.effective_from and m.symbol = r.symbol
+where r.prev > 0 and abs(r.close / r.prev - 1) > 0.35
+order by abs(r.close / r.prev - 1) desc limit 25;
+'@
+
+Run-Sql 'Second-source spot check: 20 random universe stock-days. Compare with NSE website historical data (raw columns) or a broker chart (adjusted close)' @'
+\o /dev/null
+select setseed(0.2026);
+\o
+with picks as (
+  select m.symbol, f.trade_date
+  from universe_member m
+  join universe_build b using (effective_from)
+  join import_file f on f.trade_date >= b.effective_from
+                    and f.trade_date < coalesce((select min(x.effective_from) from universe_build x
+                                                  where x.effective_from > b.effective_from), date '9999-12-31')
+  order by random() limit 20
+)
+select p.trade_date, p.symbol, r.open, r.high, r.low, r.close, r.traded_qty as volume,
+       round(a.close, 2) as adjusted_close
+from picks p
+join price_raw r on r.trade_date = p.trade_date and r.symbol = p.symbol and r.series = 'EQ'
+join price_adj a on a.trade_date = p.trade_date and a.symbol = p.symbol
+order by p.trade_date;
 '@
 
 Run-Sql 'Big EQ moves explained by an official corporate action on the same day (universe stocks only)' @'

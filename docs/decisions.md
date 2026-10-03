@@ -3,6 +3,18 @@
 Short records of choices that change what the system does, newest first. Each says what was decided, why,
 and what would make us revisit it.
 
+## 2026-10-03 — Adjusted prices apply only confirmed corporate actions
+
+**Decision.** `price_adj` holds EQ prices with official splits, bonuses and consolidations applied backwards.
+An official event is applied only when the actual prices confirm it: the first EQ close on or after the ex-date
+against the last EQ close before it must match the official factor within 20%. Unconfirmed events are kept in
+`adj_event` with their status and listed in the report, never applied silently. Dividends are not applied yet,
+so this is a price series, not a total-return series. Raw prices are untouched.
+
+**Why.** A wrong factor would put a fake jump into every backtest that touches the stock. Requiring the market
+to agree with the record catches wrong records, wrong parses and moved ex-dates in one rule. The report also
+lists any universe stock whose adjusted series still moves more than 35% in a day, so anything left over is seen.
+
 ## 2026-10-03 — Lessons from the full corporate-action history
 
 **NSE sometimes adjusts its own "previous close".** On some ex-dates (HAL's 2023 split, for example) the
