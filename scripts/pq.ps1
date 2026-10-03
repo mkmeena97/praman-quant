@@ -288,12 +288,12 @@ from (select ex_date - first_seen as d from corp_action) x
 group by 1 order by 1;
 '@
 
-Run-Sql 'Corporate actions on EQ by kind and year (not_understood = purpose text the parser could not read)' @'
+Run-Sql 'Corporate actions on EQ by kind and year, withdrawn ones excluded (not_understood = text the parser could not read)' @'
 with a as (
   select ca.ex_date, p.kind
-  from corp_action ca
+  from corp_action_live ca
   left join corp_action_part p using (symbol, series, ex_date, purpose)
-  where ca.series = 'EQ'
+  where ca.series = 'EQ' and not ca.withdrawn
 )
 select extract(year from ex_date)::int as year,
        count(*) filter (where kind = 'SPLIT') as split,
@@ -301,9 +301,18 @@ select extract(year from ex_date)::int as year,
        count(*) filter (where kind = 'CONSOLIDATION') as consol,
        count(*) filter (where kind = 'RIGHTS') as rights,
        count(*) filter (where kind = 'DEMERGER') as demerger,
+       count(*) filter (where kind = 'SCHEME') as scheme,
+       count(*) filter (where kind in ('CAPITAL_REDUCTION', 'DELISTING')) as capred_delist,
        count(*) filter (where kind = 'DIVIDEND') as dividend,
        count(*) filter (where kind is null) as not_understood
 from a group by 1 order by 1;
+'@
+
+Run-Sql 'Withdrawn or rescheduled EQ actions per year (stopped being listed before their ex-date)' @'
+select extract(year from ex_date)::int as year,
+       count(*) filter (where withdrawn) as withdrawn,
+       count(*) filter (where not withdrawn) as live
+from corp_action_live where series = 'EQ' group by 1 order by 1;
 '@
 
 Run-Sql 'EQ purposes not understood, or understood without their numbers (parser work list)' @'
@@ -314,19 +323,24 @@ where ca.series = 'EQ' and (p.kind is null or p.label in ('numbers not understoo
 group by 1, 2 order by 3 desc limit 25;
 '@
 
-Run-Sql 'Check: did the price really jump by the official split/bonus ratio on the ex-date? (EQ)' @'
+Run-Sql 'Check: did the price jump by the official split/bonus ratio? (EQ, live actions, against the previous day actual close)' @'
 with ev as (
   select symbol, ex_date, exp(sum(ln(f))) as factor
   from (select distinct ca.symbol, ca.ex_date, p.kind, p.price_factor as f
-        from corp_action ca join corp_action_part p using (symbol, series, ex_date, purpose)
-        where ca.series = 'EQ' and p.kind in ('SPLIT', 'CONSOLIDATION', 'BONUS') and p.price_factor is not null) d
+        from corp_action_live ca join corp_action_part p using (symbol, series, ex_date, purpose)
+        where ca.series = 'EQ' and not ca.withdrawn
+          and p.kind in ('SPLIT', 'CONSOLIDATION', 'BONUS') and p.price_factor is not null) d
   group by 1, 2
 ), obs as (
-  select ev.*, pr.close, pr.prev_close / nullif(pr.close, 0) * ev.factor as observed_vs_expected
-  from ev left join price_raw pr on pr.trade_date = ev.ex_date and pr.symbol = ev.symbol and pr.series = 'EQ'
+  select ev.*, t.close,
+         (select q.close from price_raw q
+           where q.symbol = ev.symbol and q.series = 'EQ' and q.trade_date < ev.ex_date
+           order by q.trade_date desc limit 1) as prev_actual
+  from ev left join price_raw t on t.trade_date = ev.ex_date and t.symbol = ev.symbol and t.series = 'EQ'
 )
 select case when close is null then 'no EQ trade on the ex-date'
-            when observed_vs_expected between 0.8 and 1.25 then 'price moved as expected (within 20%)'
+            when prev_actual is null then 'no earlier EQ trade'
+            when prev_actual / close * factor between 0.8 and 1.25 then 'price moved as expected (within 20%)'
             else 'price did NOT move as expected' end as result,
        count(*) as events
 from obs group by 1 order by 2 desc;
@@ -336,22 +350,29 @@ Run-Sql 'Official split/bonus events where the price did NOT move as expected (l
 with ev as (
   select symbol, ex_date, exp(sum(ln(f))) as factor, string_agg(distinct purpose, ' | ') as purposes
   from (select distinct ca.symbol, ca.ex_date, ca.purpose, p.kind, p.price_factor as f
-        from corp_action ca join corp_action_part p using (symbol, series, ex_date, purpose)
-        where ca.series = 'EQ' and p.kind in ('SPLIT', 'CONSOLIDATION', 'BONUS') and p.price_factor is not null) d
+        from corp_action_live ca join corp_action_part p using (symbol, series, ex_date, purpose)
+        where ca.series = 'EQ' and not ca.withdrawn
+          and p.kind in ('SPLIT', 'CONSOLIDATION', 'BONUS') and p.price_factor is not null) d
   group by 1, 2
+), obs as (
+  select ev.*, t.close,
+         (select q.close from price_raw q
+           where q.symbol = ev.symbol and q.series = 'EQ' and q.trade_date < ev.ex_date
+           order by q.trade_date desc limit 1) as prev_actual
+  from ev join price_raw t on t.trade_date = ev.ex_date and t.symbol = ev.symbol and t.series = 'EQ'
 )
-select ev.ex_date, ev.symbol, ev.purposes, round(ev.factor, 4) as factor, pr.prev_close, pr.close,
-       round(pr.prev_close / nullif(pr.close, 0) * ev.factor, 3) as observed_vs_expected
-from ev join price_raw pr on pr.trade_date = ev.ex_date and pr.symbol = ev.symbol and pr.series = 'EQ'
-where pr.prev_close / nullif(pr.close, 0) * ev.factor not between 0.8 and 1.25
-order by abs(ln(pr.prev_close / nullif(pr.close, 0) * ev.factor)) desc limit 25;
+select ex_date, symbol, purposes, round(factor, 4) as factor, prev_actual, close,
+       round(prev_actual / close * factor, 3) as observed_vs_expected
+from obs
+where prev_actual is not null and prev_actual / close * factor not between 0.8 and 1.25
+order by abs(ln(prev_actual / close * factor)) desc limit 25;
 '@
 
 Run-Sql 'Big EQ moves explained by an official corporate action on the same day (universe stocks only)' @'
 select c.class, count(*) as flags,
        count(*) filter (where exists (
-           select 1 from corp_action ca join corp_action_part p using (symbol, series, ex_date, purpose)
-           where ca.symbol = c.symbol and ca.series = 'EQ' and ca.ex_date = c.trade_date
+           select 1 from corp_action_live ca join corp_action_part p using (symbol, series, ex_date, purpose)
+           where ca.symbol = c.symbol and ca.series = 'EQ' and ca.ex_date = c.trade_date and not ca.withdrawn
              and p.kind <> 'NO_PRICE_EFFECT')) as with_official_action
 from eq_move_class c
 join universe_calendar uc on uc.trade_date = c.trade_date

@@ -43,9 +43,11 @@ final class BcFileReader {
             .parseCaseInsensitive().appendPattern("dd-MMM-yyyy").toFormatter(Locale.ENGLISH);
     /** Files before the current layout write 07/01/2016 for 7 January (day first, checked on real files). */
     private static final DateTimeFormatter DD_MM_YYYY = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+    /** A few 2016 files write 02-05-2016 for 2 May (day first, like the slash dates). */
+    private static final DateTimeFormatter DD_MM_YYYY_DASH = DateTimeFormatter.ofPattern("dd-MM-yyyy");
     /** Debt events, the only rows NSE has been seen to publish without a series code. */
     private static final Pattern DEBT_ONLY_PURPOSE = Pattern.compile(
-            "(?i)^\\s*(INTEREST|INT\\.? PAYM|REDEMPTION|REDEMPTN|REDMPTN)[A-Z /.&-]*$");
+            "(?i)^\\s*(INTEREST|INT\\.?\\s*PA?YM\\w*|REDEMP\\w*|REDMP\\w*)[A-Z /.&-]*$");
 
     private BcFileReader() {}
 
@@ -105,6 +107,13 @@ final class BcFileReader {
             }
             int lineNo = i + 1;
             List<String> f = splitCsv(line);
+            if (f.size() > HEADER.size()) {
+                // PURPOSE is the last column and older files do not quote it, so a comma inside it
+                // ("INT DIV-RS 5, SPL DIV-RS", "DIV - RS 2,50 PER SH") splits it. Glue it back together.
+                List<String> glued = new ArrayList<>(f.subList(0, HEADER.size() - 1));
+                glued.add(String.join(",", f.subList(HEADER.size() - 1, f.size())));
+                f = glued;
+            }
             if (f.size() != HEADER.size()) {
                 throw new BhavcopyParseException(zipName + " line " + lineNo + ": expected " + HEADER.size()
                         + " columns but found " + f.size());
@@ -176,6 +185,9 @@ final class BcFileReader {
             }
             if (s.length() == 10 && s.charAt(2) == '/' && s.charAt(5) == '/') {
                 return LocalDate.parse(s, DD_MM_YYYY);
+            }
+            if (s.length() == 10 && s.charAt(2) == '-' && s.charAt(5) == '-') {
+                return LocalDate.parse(s, DD_MM_YYYY_DASH);
             }
             return LocalDate.parse(s, DD_MON_YYYY);
         } catch (DateTimeException e) {

@@ -3,6 +3,22 @@
 Short records of choices that change what the system does, newest first. Each says what was decided, why,
 and what would make us revisit it.
 
+## 2026-10-03 — Lessons from the full corporate-action history
+
+**NSE sometimes adjusts its own "previous close".** On some ex-dates (HAL's 2023 split, for example) the
+bhavcopy PREVCLOSE is already the post-split figure. Anything that measures a jump across an ex-date, and the
+adjusted-price builder, must use the previous trading day's actual close from `price_raw`, never PREVCLOSE.
+
+**Withdrawn actions.** NSE lists an announced action in every daily PR file up to its ex-date. An action that
+stops being listed before its ex-date was moved or cancelled (`corp_action_live.withdrawn`); only live actions
+are used.
+
+**A run finishes all its jobs.** A failed file is recorded and the run ends with an error after every job has
+run, so a corporate-action problem no longer stops the universe build.
+
+**Not every "bonus" is a share bonus.** A bonus of preference shares or debentures (`BONUS NCRPS 4:1`,
+`BONUS DEBT1:1`) has no price factor.
+
 ## 2026-10-02 — Horizons: swing and long term now, intraday later; capital split into risk buckets
 
 **Decision.** The user chooses a horizon (swing: days to weeks; long term: months, up to 6) and a risk appetite

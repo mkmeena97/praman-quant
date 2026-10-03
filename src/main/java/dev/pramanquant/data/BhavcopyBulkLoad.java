@@ -29,10 +29,13 @@ class BhavcopyBulkLoad implements ApplicationRunner {
     private static final Logger log = LoggerFactory.getLogger(BhavcopyBulkLoad.class);
 
     private final BhavcopyImporter importer;
+    private final BatchFailures batchFailures;
     private final String dir;
 
-    BhavcopyBulkLoad(BhavcopyImporter importer, @Value("${praman.import.dir}") String dir) {
+    BhavcopyBulkLoad(BhavcopyImporter importer, BatchFailures batchFailures,
+            @Value("${praman.import.dir}") String dir) {
         this.importer = importer;
+        this.batchFailures = batchFailures;
         this.dir = dir;
     }
 
@@ -68,10 +71,8 @@ class BhavcopyBulkLoad implements ApplicationRunner {
         }
         log.info("Import finished: {} loaded, {} already loaded, {} failed, {} data-quality flags",
                 imported, skipped, failures.size(), flags);
-        if (!failures.isEmpty()) {
-            throw new IllegalStateException(failures.size() + " files failed:\n"
-                    + String.join("\n", failures.stream().limit(25).toList()));
-        }
+        // Recorded, not thrown: later jobs in this run still go ahead, and the run ends with an error.
+        batchFailures.add("price import", failures);
     }
 
     private static boolean isBhavcopy(Path p) {

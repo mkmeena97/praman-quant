@@ -16,7 +16,14 @@ import java.util.regex.Pattern;
  */
 final class PurposeParser {
 
-    enum Kind { SPLIT, CONSOLIDATION, BONUS, DIVIDEND, RIGHTS, DEMERGER, NO_PRICE_EFFECT }
+    enum Kind {
+        SPLIT, CONSOLIDATION, BONUS, DIVIDEND, RIGHTS, DEMERGER,
+        /** Merger, amalgamation or arrangement: the effect on the price needs the scheme's terms. */
+        SCHEME,
+        CAPITAL_REDUCTION,
+        DELISTING,
+        NO_PRICE_EFFECT
+    }
 
     /** One meaning found in the text. Price factor: multiply prices before the ex-date by it. */
     record Part(Kind kind, String label, BigDecimal ratioNew, BigDecimal ratioOld, BigDecimal amount,
@@ -34,6 +41,12 @@ final class PurposeParser {
     private static final Pattern FACE_VALUES = Pattern.compile(
             "(?:FRM|FROM)\\s*" + RS + NUM + "\\s*(?:/-)?\\s*(?:EACH\\s*|PER SH\\w*\\s*)?TO\\s*" + RS + NUM);
     private static final Pattern BONUS = Pattern.compile("BONUS[^0-9]*?(\\d+)\\s*:\\s*(\\d+)");
+    /** A bonus of preference shares or debentures ("BONUS NCRPS 4:1", "BONUS DEBT1:1") leaves the share count alone. */
+    private static final Pattern NON_EQUITY_BONUS = Pattern.compile("BONUS\\s*(NCRPS|CRPS|PREF\\w*|DEBT?\\w*|NCDS?)");
+    private static final Pattern SCHEME_WORD = Pattern.compile(
+            "SCHEME OF (ARRANGEMENT|AMALGAMATION|ACQUISITION)|\\bMERGER|AMALGAMATION");
+    private static final Pattern CAPITAL_REDUCTION_WORD = Pattern.compile("CAPITAL REDUCTION|\\bCAP\\.? RED");
+    private static final Pattern DELISTING_WORD = Pattern.compile("DELIST|EXIT PRICE");
     private static final Pattern DIVIDEND = Pattern.compile(
             "(SPL ?DIV\\w*|SPECIAL DIV\\w*|INT ?DIV\\w*|INTERIM DIV\\w*|FIN ?DIV\\w*|FINAL DIV\\w*|DIV\\w*)"
                     + "\\s*[-:]?\\s*(?:OF\\s*)?(?:RS|RE)\\.?\\s*" + NUM);
@@ -42,7 +55,7 @@ final class PurposeParser {
     private static final Pattern RATIO = Pattern.compile("(\\d+)\\s*:\\s*(\\d+)");
     private static final Pattern PREMIUM = Pattern.compile("PRM\\w*\\s*" + RS + NUM);
     private static final Pattern NO_PRICE_EFFECT = Pattern.compile(
-            "INTEREST|INT PAYM|INT\\.? PAYMNT|REDEMPTION|REDEMPTN|REDMPTN|ANNUAL GENERAL MEETING|\\bAGM\\b|\\bEGM\\b"
+            "INTEREST|INT\\.?\\s*PA?YM|REDEMP|REDMP|GEN\\w*\\s*MEETING|\\bAGM\\b|\\bEGM\\b|\\bEOGM\\b"
                     + "|BOOK CLOSURE|ELECTION|BOARD MEETING|POSTAL BALLOT|BUY ?BACK");
 
     private PurposeParser() {}
@@ -69,7 +82,9 @@ final class PurposeParser {
             }
         }
 
-        if (s.contains("BONUS")) {
+        if (s.contains("BONUS") && NON_EQUITY_BONUS.matcher(s).find()) {
+            parts.add(Part.of(Kind.BONUS, "preference shares or debentures, no price adjustment"));
+        } else if (s.contains("BONUS")) {
             Matcher m = BONUS.matcher(s);
             if (m.find()) {
                 BigDecimal newShares = new BigDecimal(m.group(1));
@@ -110,6 +125,14 @@ final class PurposeParser {
 
         if (s.contains("DEMERGER")) {
             parts.add(Part.of(Kind.DEMERGER, null));
+        } else if (SCHEME_WORD.matcher(s).find()) {
+            parts.add(Part.of(Kind.SCHEME, null));
+        }
+        if (CAPITAL_REDUCTION_WORD.matcher(s).find()) {
+            parts.add(Part.of(Kind.CAPITAL_REDUCTION, null));
+        }
+        if (DELISTING_WORD.matcher(s).find()) {
+            parts.add(Part.of(Kind.DELISTING, null));
         }
 
         // A buyback is a tender at a fixed price to those who apply; the traded price is not adjusted.
@@ -120,7 +143,13 @@ final class PurposeParser {
     }
 
     static String normalise(String purpose) {
-        return purpose == null ? "" : purpose.toUpperCase(Locale.ROOT).replaceAll("\\s+", " ").trim();
+        if (purpose == null) {
+            return "";
+        }
+        return purpose.toUpperCase(Locale.ROOT)
+                .replaceAll("(\\d),(\\d{2})(?!\\d)", "$1.$2")   // decimal comma: "RS 2,50" is 2.50
+                .replaceAll("(\\d),(\\d{3})(?!\\d)", "$1$2")    // thousands: "RS 1,000" is 1000
+                .replaceAll("\\s+", " ").trim();
     }
 
     private static String dividendLabel(String word) {

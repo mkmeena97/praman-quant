@@ -131,4 +131,23 @@ class BcFileReaderTest {
         assertThat(CorpActionBulkLoad.knownBadFiles())
                 .hasEntrySatisfying("PR020118.ZIP", reason -> assertThat(reason).contains("2 Jan 2019"));
     }
+
+    @Test
+    void gluesBackAPurposeThatContainsACommaAndReadsDashDates() {
+        String csv = String.join(",", BcFileReader.HEADER) + "\n"
+                + "BE,TCS,TATA CONSULTANCY SERV LTD,18/10/2019, , ,17/10/2019, , ,INT DIV-RS 5, SPL DIV-RS\n"
+                + "BE,DISHMAN,DISHMAN PHARMA & CHEM LTD,03-05-2016, , ,02-05-2016, , ,BONUS 1:1\n";
+        var f = BcFileReader.parse("PR111019.zip", LocalDate.of(2019, 10, 11), csv, "x");
+
+        assertThat(f.rows()).extracting(BcFileReader.Row::purpose)
+                .containsExactly("INT DIV-RS 5, SPL DIV-RS", "BONUS 1:1");
+        assertThat(f.rows().get(1).exDate()).isEqualTo(LocalDate.of(2016, 5, 2));
+    }
+
+    @Test
+    void skipsOtherSpellingsOfDebtPaymentsWithoutASeries() {
+        String csv = String.join(",", BcFileReader.HEADER) + "\n"
+                + ",1035UCL26,Sec Re NCD 10.35% Sr III,2025-11-12,,,2025-11-12,,,INT PYMNT/PART REDEMPTON\n";
+        assertThat(BcFileReader.parse("PR111125.zip", LocalDate.of(2025, 11, 11), csv, "x").skipped()).isEqualTo(1);
+    }
 }

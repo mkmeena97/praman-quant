@@ -90,7 +90,7 @@ class PurposeParserTest {
         assertThat(bonus.kind()).isEqualTo(Kind.BONUS);
         assertThat(bonus.priceFactor()).isNull();
         assertThat(only("DIVIDEND 20%").amount()).isNull();
-        assertThat(PurposeParser.parse("CAP RED RS 10 TO RS 2")).isEmpty(); // not understood: shows up in the report
+        assertThat(PurposeParser.parse("CONV TO INDEX SCHEME")).isEmpty(); // not understood: shows up in the report
     }
 
     // ---- wordings from the 2016-2024 archives
@@ -104,5 +104,33 @@ class PurposeParserTest {
         assertThat(only("INTERIM DIVIDEND").amount()).isNull();
         assertThat(only("BUYBACK OF SHARES").kind()).isEqualTo(Kind.NO_PRICE_EFFECT);
         assertThat(only("EGM").kind()).isEqualTo(Kind.NO_PRICE_EFFECT);
+    }
+
+    @Test
+    void aBonusOfPreferenceSharesOrDebenturesHasNoPriceFactor() {
+        Part tvs = only("SCH AGMT-BONUS NCRPS 4:1");
+        assertThat(tvs.kind()).isEqualTo(Kind.BONUS);
+        assertThat(tvs.priceFactor()).isNull();
+        assertThat(only("SCH AGMT-BONUS DEBT1:1").priceFactor()).isNull();
+        assertThat(only("BONUS 10:1").priceFactor()).isEqualByComparingTo("0.0909090909");
+    }
+
+    @Test
+    void readsSchemesCapitalReductionsAndDelistings() {
+        assertThat(only("SCHEME OF ARRANGEMENT").kind()).isEqualTo(Kind.SCHEME);
+        assertThat(only("MERGER").kind()).isEqualTo(Kind.SCHEME);
+        assertThat(only("CAPITAL REDUCTION").kind()).isEqualTo(Kind.CAPITAL_REDUCTION);
+        assertThat(only("CAP RED RS 10 TO RS 2").kind()).isEqualTo(Kind.CAPITAL_REDUCTION);
+        assertThat(only("DELIST- NCLT ORDER").kind()).isEqualTo(Kind.DELISTING);
+        assertThat(only("EXTRA GENREAL MEETING").kind()).isEqualTo(Kind.NO_PRICE_EFFECT); // typo as published
+        assertThat(only("EOGM").kind()).isEqualTo(Kind.NO_PRICE_EFFECT);
+    }
+
+    @Test
+    void readsDecimalCommasAndTightlyPackedSplits() {
+        assertThat(only("DIV - RS 2,50 PER SH").amount()).isEqualByComparingTo("2.50");
+        assertThat(only("DIVIDEND-RS.18.50 PR SHR").amount()).isEqualByComparingTo("18.50");
+        assertThat(only("FV SPLT FRM761.25TO76.125").priceFactor()).isEqualByComparingTo("0.1");
+        assertThat(only("FVSPLTFRM RS 100 TO RE 1").priceFactor()).isEqualByComparingTo("0.01");
     }
 }

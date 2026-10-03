@@ -24,7 +24,7 @@ import org.springframework.stereotype.Component;
 /**
  * Loads every PR archive (PRddmmyy.zip) in a folder, then re-reads all stored purposes with the current
  * parser. Runs only when praman.import.pr-dir is set. Each file is its own transaction; failures are listed
- * at the end and make the run fail, so a gap cannot go unnoticed.
+ * at the end and make the run fail (after the other jobs), so a gap cannot go unnoticed.
  */
 @Component
 @Order(115) // after the price import (110), before the universe build (120)
@@ -35,12 +35,14 @@ class CorpActionBulkLoad implements ApplicationRunner {
 
     private final CorpActionImporter importer;
     private final CorpActionParts parts;
+    private final BatchFailures batchFailures;
     private final String dir;
 
-    CorpActionBulkLoad(CorpActionImporter importer, CorpActionParts parts,
+    CorpActionBulkLoad(CorpActionImporter importer, CorpActionParts parts, BatchFailures batchFailures,
             @Value("${praman.import.pr-dir}") String dir) {
         this.importer = importer;
         this.parts = parts;
+        this.batchFailures = batchFailures;
         this.dir = dir;
     }
 
@@ -83,10 +85,8 @@ class CorpActionBulkLoad implements ApplicationRunner {
         log.info("CorpAction import finished: {} loaded, {} already loaded, {} known bad skipped, {} failed",
                 imported, skipped, knownBadSkipped, failures.size());
         parts.rebuild();
-        if (!failures.isEmpty()) {
-            throw new IllegalStateException(failures.size() + " PR archives failed:\n"
-                    + String.join("\n", failures.stream().limit(25).toList()));
-        }
+        // Recorded, not thrown: later jobs in this run still go ahead, and the run ends with an error.
+        batchFailures.add("corporate-action import", failures);
     }
 
     /** File name (upper case) to reason, from data/known-bad-pr-files.txt. */
