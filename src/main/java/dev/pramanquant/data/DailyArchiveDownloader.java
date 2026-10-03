@@ -64,6 +64,16 @@ abstract class DailyArchiveDownloader implements ApplicationRunner {
     /** Where this day's file might be, best guess first. Empty for days that never have one (weekends). */
     abstract List<ArchiveFile> candidates(LocalDate day);
 
+    /** Whether a 200 response really is the expected file (NSE can answer 200 with an HTML page). Default: a zip. */
+    boolean looksValid(byte[] body) {
+        return looksLikeZip(body);
+    }
+
+    /** Words for the error when looksValid fails. */
+    String expectedContent() {
+        return "a zip file";
+    }
+
     private enum Outcome { SAVED, NOT_FOUND }
 
     @Override
@@ -137,9 +147,12 @@ abstract class DailyArchiveDownloader implements ApplicationRunner {
     }
 
     private boolean exists(ArchiveFile c) {
-        String zip = c.fileName();
-        String csv = zip.substring(0, zip.length() - ".zip".length());
-        return Files.exists(dir.resolve(zip)) || Files.exists(dir.resolve(csv));
+        String name = c.fileName();
+        if (Files.exists(dir.resolve(name))) {
+            return true;
+        }
+        // A zip may also have been saved unzipped by hand.
+        return name.endsWith(".zip") && Files.exists(dir.resolve(name.substring(0, name.length() - ".zip".length())));
     }
 
     /** Visits the NSE home page once so the session carries the cookies a browser would have. */
@@ -167,9 +180,9 @@ abstract class DailyArchiveDownloader implements ApplicationRunner {
             int status = res.statusCode();
             if (status == 200) {
                 byte[] body = res.body();
-                if (!looksLikeZip(body)) {
+                if (!looksValid(body)) {
                     throw new IllegalStateException("NSE answered 200 for " + c.fileName()
-                            + " but the content is not a zip file (" + body.length + " bytes). Stopping.");
+                            + " but the content is not " + expectedContent() + " (" + body.length + " bytes). Stopping.");
                 }
                 save(c.fileName(), body);
                 return Outcome.SAVED;

@@ -14,6 +14,7 @@
 param(
     [string]$Dir = 'D:\Pramaan\bhav',
     [string]$PrDir = 'D:\Pramaan\pr',
+    [string]$IndexDir = 'D:\Pramaan\index',
     [string]$From = '2024-06-03',
     [string]$To = '2024-07-19',
     [switch]$Full,
@@ -33,9 +34,11 @@ Start-Transcript -Path $logFile -Force | Out-Null
 if ($Full) { $From = '2016-01-01'; $To = (Get-Date -Format 'yyyy-MM-dd') }
 New-Item -ItemType Directory -Force -Path $Dir | Out-Null
 New-Item -ItemType Directory -Force -Path $PrDir | Out-Null
+New-Item -ItemType Directory -Force -Path $IndexDir | Out-Null
 # Forward slashes survive Maven's argument handling; Java accepts them on Windows.
 $dirArg = $Dir.Replace('\', '/')
 $prArg = $PrDir.Replace('\', '/')
+$indexArg = $IndexDir.Replace('\', '/')
 
 function Step($text) { Write-Host ""; Write-Host "=== $text ===" -ForegroundColor Cyan }
 
@@ -71,7 +74,7 @@ function Run-App($name, $arguments) {
     $log = Join-Path (Get-Location) "logs\app-$name.txt"
     & mvn -B -ntp spring-boot:run "-Dspring-boot.run.arguments=$arguments --spring.main.web-application-type=none" 2>&1 |
         Tee-Object -FilePath $log |
-        ForEach-Object { if ($_ -match 'Bhavcopy|Archive|CorpAction|Corporate|Adjusted|Universe|WARN|ERROR|BUILD|Exception') { Write-Host $_ } }
+        ForEach-Object { if ($_ -match 'Bhavcopy|Archive|CorpAction|Corporate|Index import|Adjusted|Universe|WARN|ERROR|BUILD|Exception') { Write-Host $_ } }
     return $log
 }
 
@@ -89,21 +92,23 @@ $importLog = $null
 if (-not $ReportOnly) {
     # ------------------------------------------------------------ 2. download
     if (-not $SkipDownload) {
-        Step "2. Download prices into $Dir and PR archives (corporate actions) into $PrDir, $From to $To"
-        $null = Run-App 'download' "--praman.download.dir=$dirArg --praman.download.pr-dir=$prArg --praman.download.from=$From --praman.download.to=$To"
+        Step "2. Download prices, PR archives (corporate actions) and index closes, $From to $To"
+        $null = Run-App 'download' "--praman.download.dir=$dirArg --praman.download.pr-dir=$prArg --praman.download.index-dir=$indexArg --praman.download.from=$From --praman.download.to=$To"
     }
     Step '3. Folder contents'
     $files = Get-ChildItem $Dir -File | Where-Object { $_.Name -match '\.(zip|csv)$' }
     Write-Host "$($files.Count) data files in $Dir"
     $prFiles = Get-ChildItem $PrDir -File | Where-Object { $_.Name -match '^PR\d{6}\.zip$' }
     Write-Host "$($prFiles.Count) PR archives in $PrDir"
+    $indexFiles = Get-ChildItem $IndexDir -File | Where-Object { $_.Name -match '^ind_close_all_\d{8}\.csv$' }
+    Write-Host "$($indexFiles.Count) index files in $IndexDir"
     if (Test-Path (Join-Path $Dir 'missing-days.txt')) {
         Write-Host "Known holidays remembered: $((Get-Content (Join-Path $Dir 'missing-days.txt')).Count)"
     }
 
     # ------------------------------------------------------------ 4. import
     Step '4. Import prices and corporate actions, then rebuild adjusted prices and the monthly universe'
-    $importLog = Run-App 'import' "--praman.import.dir=$dirArg --praman.import.pr-dir=$prArg --praman.adjust.build=true --praman.universe.build=true"
+    $importLog = Run-App 'import' "--praman.import.dir=$dirArg --praman.import.pr-dir=$prArg --praman.import.index-dir=$indexArg --praman.adjust.build=true --praman.universe.build=true"
 }
 else {
     # Database changes (Flyway migrations) are applied when the application starts, so even a report-only
@@ -111,7 +116,7 @@ else {
     Step '2. Apply pending database migrations, re-read corporate actions, rebuild adjusted prices and the universe'
     $empty = Join-Path (Get-Location) 'logs\empty'
     New-Item -ItemType Directory -Force -Path $empty | Out-Null
-    $null = Run-App 'migrate' "--praman.import.dir=$($empty.Replace('\', '/')) --praman.import.pr-dir=$($empty.Replace('\', '/')) --praman.adjust.build=true --praman.universe.build=true"
+    $null = Run-App 'migrate' "--praman.import.dir=$($empty.Replace('\', '/')) --praman.import.pr-dir=$($empty.Replace('\', '/')) --praman.import.index-dir=$($empty.Replace('\', '/')) --praman.adjust.build=true --praman.universe.build=true"
 }
 
 # ---------------------------------------------------------------- 5. explain failures
@@ -127,6 +132,7 @@ if ($importLog -and (Test-Path $importLog)) {
             Write-Host "$name  (line $n)  $reason" -ForegroundColor Red
             $path = Join-Path $Dir $name
             if (-not (Test-Path $path)) { $path = Join-Path $PrDir $name }
+            if (-not (Test-Path $path)) { $path = Join-Path $IndexDir $name }
             try {
                 if ($path -match '\.zip$') {
                     $zip = [IO.Compression.ZipFile]::OpenRead($path)
@@ -365,6 +371,34 @@ join universe_calendar uc on uc.trade_date = r.trade_date
 join universe_member m on m.effective_from = uc.effective_from and m.symbol = r.symbol
 where r.prev > 0 and abs(r.close / r.prev - 1) > 0.35
 order by abs(r.close / r.prev - 1) desc limit 25;
+'@
+
+Run-Sql 'Index closes loaded (NSE ind_close_all files)' @'
+select count(*) as files, min(trade_date) as first_day, max(trade_date) as last_day,
+       round(avg(row_count)) as indices_per_day, sum(skipped) as rows_without_close
+from index_file;
+'@
+
+Run-Sql 'Nifty 50 coverage: equity trading days with no Nifty 50 close, and the reverse (both should be 0)' @'
+select (select count(*) from import_file f
+         where not exists (select 1 from index_daily i where i.trade_date = f.trade_date and lower(i.index_name) = 'nifty 50'))
+         as equity_days_without_nifty,
+       (select count(*) from index_daily i
+         where lower(i.index_name) = 'nifty 50' and not exists (select 1 from import_file f where f.trade_date = i.trade_date))
+         as nifty_days_without_equity;
+'@
+
+Run-Sql 'Nifty 50 by calendar year (sanity check against what you know: 2020 Covid crash, etc.)' @'
+with n as (
+  select trade_date, close, extract(year from trade_date)::int as y
+  from index_daily where lower(index_name) = 'nifty 50'
+), y as (
+  select y, (array_agg(close order by trade_date desc))[1] as last_close, min(close) as low, max(close) as high
+  from n group by y
+)
+select y as year, last_close as year_end_close, low, high,
+       round((last_close / lag(last_close) over (order by y) - 1) * 100, 1) as return_pct
+from y order by y;
 '@
 
 Run-Sql 'Second-source spot check: 20 random universe stock-days. Compare with NSE website historical data (raw columns) or a broker chart (adjusted close)' @'

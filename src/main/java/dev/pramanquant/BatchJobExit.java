@@ -27,7 +27,8 @@ class BatchJobExit implements ApplicationRunner {
     private static final Logger log = LoggerFactory.getLogger(BatchJobExit.class);
 
     static final List<String> JOB_PROPERTIES =
-            List.of("praman.download.dir", "praman.download.pr-dir", "praman.import.dir", "praman.import.pr-dir",
+            List.of("praman.download.dir", "praman.download.pr-dir", "praman.download.index-dir",
+                    "praman.import.dir", "praman.import.pr-dir", "praman.import.index-dir",
                     "praman.adjust.build", "praman.universe.build");
 
     private final Environment env;
