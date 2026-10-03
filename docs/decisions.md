@@ -153,3 +153,14 @@ charges (slippage included), -Rs 36,110 in charges. The engine checks out; two r
    positions shrank further; from 2022 not even one share fitted the loss limit, so trading stopped.
 Consequence: the expected-value check (costs as a share of the loss at stop) and a minimum position size are
 needed before any rule is judged, and small capital needs fewer, larger positions or a cheaper broker.
+
+## Golden cases (3 Oct 2026)
+
+`docs/golden-cases.xlsx` holds five complete small backtests on one stock (Rs 50,000, moderate profile, Upstox):
+target reached, stop hit, gap through the stop, time limit, and a 1:1 bonus while holding. Every number there is a
+formula: ATR, 10-day low, stop, target, entry range, the 67-share size (and why 68 breaks the Rs 375 limit), every
+charge, fill and the final cash. `GoldenCasesTest` runs the same cases through the real planner, sizer, cost model
+and engine with nothing stubbed, and must match to the paisa. The numbers were first worked out by a separate
+reference calculation that shares no code with the engine; engine, sheet and reference agree on all five.
+Case 3 shows why the gap limit exists: a gap through the stop lost Rs 409.33, more than the Rs 375 per-trade limit.
+Any change to a plan, sizing, cost or fill rule that moves a number must update both the sheet and the test.
