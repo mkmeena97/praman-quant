@@ -447,7 +447,7 @@ select y as year, last_close as year_end_close, low, high,
 from y order by y;
 '@
 
-Run-Sql 'Second-source spot check: 20 random universe stock-days. Compare with NSE website historical data (raw columns) or a broker chart (adjusted close)' @'
+Run-Sql 'Second-source spot check: 20 random universe stock-days. Compare with NSE website historical data (raw columns) or a broker chart (adjusted close). NSE close is the official closing price (average of the last 30 minutes); many websites show the last traded price instead' @'
 \o /dev/null
 select setseed(0.2026);
 \o
@@ -460,7 +460,7 @@ with picks as (
                                                   where x.effective_from > b.effective_from), date '9999-12-31')
   order by random() limit 20
 )
-select p.trade_date, p.symbol, r.open, r.high, r.low, r.close, r.traded_qty as volume,
+select p.trade_date, p.symbol, r.open, r.high, r.low, r.close, r.last_price as last_traded, r.traded_qty as volume,
        round(a.close, 2) as adjusted_close
 from picks p
 join price_raw r on r.trade_date = p.trade_date and r.symbol = p.symbol and r.series = 'EQ'

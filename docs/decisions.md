@@ -104,3 +104,17 @@ which is the work list for this file. Prices are never used to invent an action.
 
 Index history: NSE published no index file for Monday 20 June 2016, so Nifty 50 has no close that day. A
 benchmark return across it simply spans two days; nothing else is affected.
+
+## Cost model: Upstox delivery charges (3 Oct 2026)
+
+The broker is Upstox. `config/costs.yaml` version 2 holds its published delivery charges (Rs 20 brokerage per
+order, DP Rs 20 + GST per stock per sell day) and the statutory ones (STT 0.1% each side, NSE 0.00307%, SEBI
+Rs 10/crore, stamp duty 0.015% on buys, GST 18%), plus an assumed slippage of 0.1% each side, always against us.
+`CostModel` works each order out like a contract note: charges to the paisa, STT to the rupee, GST on the
+rounded charges. Today's rates are applied to the whole history: the backtest answers "what would this have
+earned if traded now", not what a trader paid in 2016. A flat per-order brokerage makes small positions
+expensive (about 0.9% round trip on Rs 10,000, 0.5% on Rs 25,000, before slippage), so the engine must count
+it and the sizing rules must respect a minimum position size. To be checked against a real Upstox contract note.
+
+Spot check (3 Oct 2026): KEC 14 Nov 2024 matched NSE's open, high and low exactly; the close differed by Rs 2.05
+because websites show the last traded price, while NSE's official close is the average of the last 30 minutes.
