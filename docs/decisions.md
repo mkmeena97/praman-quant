@@ -91,3 +91,16 @@ official corporate-action records, not these guesses.
 **Why.** The first full-history report showed the guesses work for clean cases but cannot name combined split
 plus bonus events, ETF unit splits or special dividends, and that 47% of all EQ flags were 5-paise ticks on
 stocks priced at a few paise.
+
+## Hand-checked corporate actions (3 Oct 2026)
+
+NSE's PR archive is the source of official corporate actions, but it has gaps: the purpose text is cut at 25
+characters (CONCOR's 2018 split arrived as "FV SPLT FRM RS 10/- TO RS", without the new face value), and some
+actions are missing altogether (Shriram Finance's split on 10 Jan 2025). Such actions go in
+`src/main/resources/data/manual-corp-actions.csv`, one line each with the source where it was checked. They are
+stored with source MANUAL and treated like official records: applied only when the prices on the ex-date confirm
+them. The report lists split/bonus records with unreadable numbers and split-like moves with no confirmed event,
+which is the work list for this file. Prices are never used to invent an action.
+
+Index history: NSE published no index file for Monday 20 June 2016, so Nifty 50 has no close that day. A
+benchmark return across it simply spans two days; nothing else is affected.
