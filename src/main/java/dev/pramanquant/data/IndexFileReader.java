@@ -35,6 +35,8 @@ final class IndexFileReader {
 
     private static final Pattern NAME = Pattern.compile("(?i)^ind_close_all_(\\d{2})(\\d{2})(\\d{4})\\.csv$");
     private static final DateTimeFormatter DAY_FIRST = DateTimeFormatter.ofPattern("dd-MM-yyyy");
+    /** A few files (6, 10 and 11 April 2023) write the date month first: "04-06-2023" for 6 April. */
+    private static final DateTimeFormatter MONTH_FIRST = DateTimeFormatter.ofPattern("MM-dd-yyyy");
     private static final Pattern NUMBER = Pattern.compile("^-?(\\d+(\\.\\d*)?|\\.\\d+)$");
 
     private IndexFileReader() {}
@@ -76,13 +78,12 @@ final class IndexFileReader {
             if (name.isEmpty()) {
                 throw fail(fileName, lineNo, "index name is empty");
             }
-            LocalDate date;
-            try {
-                date = LocalDate.parse(f.get(1).trim(), DAY_FIRST);
-            } catch (DateTimeException e) {
+            LocalDate date = parseDate(f.get(1).trim(), DAY_FIRST);
+            if (date == null) {
                 throw fail(fileName, lineNo, "unreadable date '" + f.get(1) + "'");
             }
-            if (!date.equals(fileDate)) {
+            // Month-first is accepted only when it gives exactly the file's own date, so it cannot hide a wrong file.
+            if (!date.equals(fileDate) && !fileDate.equals(parseDate(f.get(1).trim(), MONTH_FIRST))) {
                 throw fail(fileName, lineNo, "row is dated " + date + " but the file name says " + fileDate);
             }
             if (!names.add(name.toLowerCase(Locale.ROOT))) {
@@ -101,6 +102,14 @@ final class IndexFileReader {
                     number(fileName, lineNo, "P/B", f.get(11)), number(fileName, lineNo, "dividend yield", f.get(12))));
         }
         return new IndexFile(fileName, fileDate, List.copyOf(rows), skipped, sha256(bytes));
+    }
+
+    private static LocalDate parseDate(String s, DateTimeFormatter format) {
+        try {
+            return LocalDate.parse(s, format);
+        } catch (DateTimeException e) {
+            return null;
+        }
     }
 
     /** "-" or empty means not published. Anything else must be a plain number (".88" and "-.88" allowed). */

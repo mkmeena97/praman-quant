@@ -365,7 +365,11 @@ with r as (
 select r.trade_date, r.symbol, round(r.prev, 2) as prev_adj_close, round(r.close, 2) as adj_close,
        round((r.close / r.prev - 1) * 100, 1) as change_pct,
        (select string_agg(distinct ca.purpose, ' | ') from corp_action_live ca
-         where ca.symbol = r.symbol and ca.series = 'EQ' and ca.ex_date = r.trade_date and not ca.withdrawn) as official_action_that_day
+         where ca.symbol = r.symbol and ca.series = 'EQ' and ca.ex_date = r.trade_date and not ca.withdrawn) as official_action_that_day,
+       (select string_agg(ca.purpose || ' ex ' || ca.ex_date || case when ca.withdrawn then ' (withdrawn)' else '' end, ' | ' order by ca.ex_date)
+          from corp_action_live ca
+         where ca.symbol = r.symbol and ca.ex_date <> r.trade_date and ca.ex_date between r.trade_date - 20 and r.trade_date + 5
+           and ca.purpose !~* '^(AGM|ANNUAL GENERAL|EGM)$') as other_records_nearby
 from r
 join universe_calendar uc on uc.trade_date = r.trade_date
 join universe_member m on m.effective_from = uc.effective_from and m.symbol = r.symbol
@@ -386,6 +390,14 @@ select (select count(*) from import_file f
        (select count(*) from index_daily i
          where lower(i.index_name) = 'nifty 50' and not exists (select 1 from import_file f where f.trade_date = i.trade_date))
          as nifty_days_without_equity;
+'@
+
+Run-Sql 'Equity trading days with no Nifty 50 close (each needs a reason: NSE published no index file, or the file was refused)' @'
+select f.trade_date, to_char(f.trade_date, 'Dy') as weekday,
+       exists (select 1 from index_file x where x.trade_date = f.trade_date) as index_file_loaded
+from import_file f
+where not exists (select 1 from index_daily i where i.trade_date = f.trade_date and lower(i.index_name) = 'nifty 50')
+order by f.trade_date;
 '@
 
 Run-Sql 'Nifty 50 by calendar year (sanity check against what you know: 2020 Covid crash, etc.)' @'

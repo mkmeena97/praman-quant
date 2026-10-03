@@ -56,6 +56,20 @@ class IndexFileReaderTest {
     }
 
     @Test
+    void acceptsAMonthFirstDateOnlyWhenItIsTheFileDate() throws IOException {
+        // As published in ind_close_all_06042023.csv
+        String april = "Index Name,Index Date,Open Index Value,High Index Value,Low Index Value,Closing Index Value,"
+                + "Points Change,Change(%),Volume,Turnover (Rs. Cr.),P/E,P/B,Div Yield\n"
+                + "Nifty 50,04-06-2023,17533.85,17638.7,17502.85,17599.15,42.1,0.24,242708337,23543.21,20.72,4.12,1.41\n";
+        var f = read("ind_close_all_06042023.csv", april);
+        assertThat(f.tradeDate()).isEqualTo(LocalDate.of(2023, 4, 6));
+        assertThat(f.rows().get(0).close()).isEqualByComparingTo("17599.15");
+        // Under any other name neither reading fits, so the file is refused
+        assertThatThrownBy(() -> read("ind_close_all_07042023.csv", april))
+                .hasMessageContaining("file name says 2023-04-07");
+    }
+
+    @Test
     void refusesADuplicateIndex() throws IOException {
         String dup = fixture() + "Nifty 50,01-10-2026,1,1,1,1,0,0,-,-,-,-,-\n";
         assertThatThrownBy(() -> read(NAME, dup)).hasMessageContaining("duplicate index Nifty 50");

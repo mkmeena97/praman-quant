@@ -116,6 +116,27 @@ class PurposeParserTest {
     }
 
     @Test
+    void readsTheOlderShortFormsUsedUntilAbout2018() {
+        // Real purposes from the history: Bajaj Finance 2016, Sunil Hitech 2016, 8K Miles 2016, Dwarkesh 2017
+        List<Part> bajaj = PurposeParser.parse("BON 1:1/SPLIT RS.10TORS.2");
+        assertThat(bajaj).extracting(Part::kind).containsExactly(Kind.SPLIT, Kind.BONUS);
+        assertThat(bajaj).extracting(Part::priceFactor).usingComparatorForType(BigDecimal::compareTo, BigDecimal.class)
+                .containsExactly(new BigDecimal("0.2"), new BigDecimal("0.5"));
+        assertThat(PurposeParser.parse("BON 1:1/SPLIT RS10 TO RE1")).extracting(Part::priceFactor)
+                .usingComparatorForType(BigDecimal::compareTo, BigDecimal.class)
+                .containsExactly(new BigDecimal("0.1"), new BigDecimal("0.5"));
+        assertThat(PurposeParser.parse("BON 1:3/SPLIT RS.10TORS.5")).extracting(Part::priceFactor)
+                .usingComparatorForType(BigDecimal::compareTo, BigDecimal.class)
+                .containsExactly(new BigDecimal("0.5"), new BigDecimal("0.75"));
+        List<Part> dwarkesh = PurposeParser.parse("AGM/DIVRS10/STK SPT10 TO1");
+        assertThat(dwarkesh).extracting(Part::kind).containsExactly(Kind.SPLIT, Kind.DIVIDEND);
+        assertThat(dwarkesh.get(0).priceFactor()).isEqualByComparingTo("0.1");
+        // "BON" is a whole word only: a bond is not a bonus
+        assertThat(PurposeParser.parse("BOND REDEMPTION")).extracting(Part::kind).containsExactly(Kind.NO_PRICE_EFFECT);
+        assertThat(PurposeParser.parse("SEPT INTEREST")).extracting(Part::kind).containsExactly(Kind.NO_PRICE_EFFECT);
+    }
+
+    @Test
     void readsSchemesCapitalReductionsAndDelistings() {
         assertThat(only("SCHEME OF ARRANGEMENT").kind()).isEqualTo(Kind.SCHEME);
         assertThat(only("MERGER").kind()).isEqualTo(Kind.SCHEME);

@@ -36,13 +36,16 @@ final class PurposeParser {
 
     private static final String NUM = "(\\d+(?:\\.\\d+)?)";
     private static final String RS = "(?:RS|RE)?\\.?\\s*";
-    private static final Pattern SPLIT_WORD = Pattern.compile("SPLT|SPLIT|SUB[- ]?DIV");
+    private static final Pattern SPLIT_WORD = Pattern.compile("SPLT|SPLIT|SUB[- ]?DIV|\\bSPT");
     private static final Pattern CONSOLIDATION_WORD = Pattern.compile("CONSOLIDAT");
     private static final Pattern FACE_VALUES = Pattern.compile(
-            "(?:FRM|FROM)\\s*" + RS + NUM + "\\s*(?:/-)?\\s*(?:EACH\\s*|PER SH\\w*\\s*)?TO\\s*" + RS + NUM);
-    private static final Pattern BONUS = Pattern.compile("BONUS[^0-9]*?(\\d+)\\s*:\\s*(\\d+)");
+            // "FRM RS 10 TO RS 2", or the older short forms "SPLIT RS10 TO RE1" and "STK SPT10 TO1"
+            "(?:FRM|FROM|SPLIT|SPLT|SPT)\\s*" + RS + NUM + "\\s*(?:/-)?\\s*(?:EACH\\s*|PER SH\\w*\\s*)?TO\\s*" + RS + NUM);
+    /** "BONUS 1:1", or the older short form "BON 1:1". */
+    private static final Pattern BONUS_WORD = Pattern.compile("BONUS|\\bBON\\b");
+    private static final Pattern BONUS = Pattern.compile("(?:BONUS|\\bBON\\b)[^0-9]*?(\\d+)\\s*:\\s*(\\d+)");
     /** A bonus of preference shares or debentures ("BONUS NCRPS 4:1", "BONUS DEBT1:1") leaves the share count alone. */
-    private static final Pattern NON_EQUITY_BONUS = Pattern.compile("BONUS\\s*(NCRPS|CRPS|PREF\\w*|DEBT?\\w*|NCDS?)");
+    private static final Pattern NON_EQUITY_BONUS = Pattern.compile("(?:BONUS|\\bBON\\b)\\s*(NCRPS|CRPS|PREF\\w*|DEBT?\\w*|NCDS?)");
     private static final Pattern SCHEME_WORD = Pattern.compile(
             "SCHEME OF (ARRANGEMENT|AMALGAMATION|ACQUISITION)|\\bMERGER|AMALGAMATION");
     private static final Pattern CAPITAL_REDUCTION_WORD = Pattern.compile("CAPITAL REDUCTION|\\bCAP\\.? RED");
@@ -82,9 +85,10 @@ final class PurposeParser {
             }
         }
 
-        if (s.contains("BONUS") && NON_EQUITY_BONUS.matcher(s).find()) {
+        boolean bonusWord = BONUS_WORD.matcher(s).find();
+        if (bonusWord && NON_EQUITY_BONUS.matcher(s).find()) {
             parts.add(Part.of(Kind.BONUS, "preference shares or debentures, no price adjustment"));
-        } else if (s.contains("BONUS")) {
+        } else if (bonusWord) {
             Matcher m = BONUS.matcher(s);
             if (m.find()) {
                 BigDecimal newShares = new BigDecimal(m.group(1));
