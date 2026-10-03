@@ -19,8 +19,10 @@ import java.math.RoundingMode;
  *     max-order-pct-of-daily-traded-value of the stock's average daily traded value;</li>
  * <li>cost of the purchase including charges: at most the free cash.</li>
  * </ul>
- * Then the portfolio limits block the trade outright: max-open-positions, and max-open-risk-pct for all stops
- * hit together.
+ * Then the trade is refused if its charges (buy, and sell at the stop) exceed max-charges-to-loss-pct of the
+ * loss at the stop: the position is too small to pay for itself, and a smaller one would be worse. Finally the
+ * portfolio limits block the trade outright: max-open-positions, and max-open-risk-pct for all stops hit
+ * together.
  */
 public final class PositionSizer implements Sizer {
 
@@ -76,6 +78,13 @@ public final class PositionSizer implements Sizer {
             });
         }
         Money lossAtStop = loss(qty, buyFill, stopFill);
+        Money charges = costs.deliveryBuy(buyFill.times(qty)).total()
+                .plus(costs.deliverySell(stopFill.times(qty), true).total());
+        if (charges.amount().multiply(HUNDRED)
+                .compareTo(lossAtStop.amount().multiply(risk.maxChargesToLossPct())) > 0) {
+            return Sizing.none("charges above " + risk.maxChargesToLossPct().toPlainString()
+                    + "% of the loss at stop (position too small to pay its costs)");
+        }
         if (r.openRisk().plus(lossAtStop).compareTo(pct(r.equity(), risk.maxOpenRiskPct())) > 0) {
             return Sizing.none("open risk limit (" + risk.maxOpenRiskPct().toPlainString() + "% of equity)");
         }

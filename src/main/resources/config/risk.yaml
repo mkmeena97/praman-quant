@@ -4,7 +4,7 @@
 # file changes while the version stays the same.
 praman:
   risk:
-    version: 1
+    version: 2
     profile: moderate
     max-loss-per-trade-pct: 0.75
     max-capital-per-stock-pct: 25
@@ -21,3 +21,7 @@ praman:
     drawdown-stop-pct: 8
     kill-switch-drawdown-pct: 10
     kill-switch-consecutive-losses: 6
+    # Version 2: a trade whose charges (buy + sell at the stop) exceed this share of its loss at the stop is
+    # refused. Such a position is too small to pay for itself; this is the cost side of the roadmap's
+    # expected-value check, which adds the win probability in phase 3.
+    max-charges-to-loss-pct: 25

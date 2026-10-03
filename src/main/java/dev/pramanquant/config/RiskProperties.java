@@ -28,7 +28,8 @@ public record RiskProperties(
         @DecimalMin("1") @DecimalMax("50") BigDecimal drawdownHalvePct,
         @DecimalMin("1") @DecimalMax("50") BigDecimal drawdownStopPct,
         @DecimalMin("1") @DecimalMax("50") BigDecimal killSwitchDrawdownPct,
-        @Positive int killSwitchConsecutiveLosses) {
+        @Positive int killSwitchConsecutiveLosses,
+        @DecimalMin("1") @DecimalMax("100") BigDecimal maxChargesToLossPct) {
 
     public RiskProperties {
         // Brakes must tighten in order: halve, then stop, then kill. A mis-ordered file is refused.

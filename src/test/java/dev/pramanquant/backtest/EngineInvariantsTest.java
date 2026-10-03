@@ -32,7 +32,7 @@ class EngineInvariantsTest {
     static final RiskProperties MODERATE = new RiskProperties(1, "moderate", new BigDecimal("0.75"),
             new BigDecimal("25"), new BigDecimal("1"), new BigDecimal("2"), new BigDecimal("1.5"), new BigDecimal("3"),
             4, new BigDecimal("40"), 60, new BigDecimal("0.7"), new BigDecimal("2"), new BigDecimal("5"),
-            new BigDecimal("8"), new BigDecimal("10"), 6);
+            new BigDecimal("8"), new BigDecimal("10"), 6, new BigDecimal("25"));
     static final PlanProperties PLANS = new PlanProperties(1, 14,
             new PlanProperties.Rules(new BigDecimal("0.25"), 10, new BigDecimal("0.75"), new BigDecimal("2"),
                     new BigDecimal("2"), 10),
@@ -122,5 +122,29 @@ class EngineInvariantsTest {
             assertThat(last.cash()).isEqualTo(expected);
         }
         assertThat(totalTrades).isGreaterThan(20);  // the random markets did exercise the engine
+    }
+
+    @Test
+    void theSameInputsAlwaysGiveTheSameResult() {
+        MarketData data = randomMarket(7);
+        BacktestSettings settings = new BacktestSettings(LocalDate.of(2018, 1, 1), LocalDate.of(2019, 12, 31),
+                Money.of("50000"));
+        String first = null;
+        for (int i = 0; i < 3; i++) {
+            BacktestResult r = new BacktestEngine(data, new BreakoutStrategy(), new TradePlanner(PLANS),
+                    new PositionSizer(MODERATE, PositionSizerTestRates.UPSTOX), PositionSizerTestRates.UPSTOX,
+                    new EngineRules(new BigDecimal("1"), 20)).run(settings);
+            String hash = BacktestRecords.resultHash(r);
+            if (first == null) {
+                first = hash;
+                assertThat(r.trades()).isNotEmpty();
+            }
+            assertThat(hash).isEqualTo(first);
+        }
+        // and a fresh copy of the same market gives it too
+        BacktestResult again = new BacktestEngine(randomMarket(7), new BreakoutStrategy(), new TradePlanner(PLANS),
+                new PositionSizer(MODERATE, PositionSizerTestRates.UPSTOX), PositionSizerTestRates.UPSTOX,
+                new EngineRules(new BigDecimal("1"), 20)).run(settings);
+        assertThat(BacktestRecords.resultHash(again)).isEqualTo(first);
     }
 }

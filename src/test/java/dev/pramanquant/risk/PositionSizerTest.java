@@ -22,7 +22,7 @@ class PositionSizerTest {
     static final RiskProperties MODERATE = new RiskProperties(1, "moderate", new BigDecimal("0.75"),
             new BigDecimal("25"), new BigDecimal("1"), new BigDecimal("2"), new BigDecimal("1.5"), new BigDecimal("3"),
             4, new BigDecimal("40"), 60, new BigDecimal("0.7"), new BigDecimal("2"), new BigDecimal("5"),
-            new BigDecimal("8"), new BigDecimal("10"), 6);
+            new BigDecimal("8"), new BigDecimal("10"), 6, new BigDecimal("25"));
 
     // Buy fill at the top of the range: 101 + 0.1% = 101.101 -> 101.11. Stop fill: 95 - 0.1% -> 94.90.
     // Gap fill: 95 - 2 x ATR 2 = 91, less 0.1% -> 90.90.
@@ -47,11 +47,21 @@ class PositionSizerTest {
 
     @Test
     void theLiquidityCapCanBeTheSmallestLimit() {
-        // 1% of an average traded value of 3,00,000 is 3,000: 29 shares at 101.11
-        Sizing s = sizer.size(request("50000", "0", 0, 300_000));
-        assertThat(s.quantity()).isEqualTo(29);
-        assertThat(s.lossAtStop()).isEqualTo(Money.of("257.53"));
+        // 1% of an average traded value of 4,50,000 is 4,500: 44 shares at 101.11
+        Sizing s = sizer.size(request("50000", "0", 0, 450_000));
+        assertThat(s.quantity()).isEqualTo(44);
+        assertThat(s.lossAtStop()).isEqualTo(Money.of("353.03"));
         assertThat(s.limitingRule()).isEqualTo("liquidity cap");
+    }
+
+    @Test
+    void aPositionTooSmallToPayItsChargesIsRefused() {
+        // 47 shares: charges 29.49 + 51.37 = 80.86 against a loss at stop of 372.73, 21.7%: allowed.
+        // A liquidity cap of 29 shares: charges 77.44 against 257.53, 30.1%: above 25%, refused.
+        Sizing s = sizer.size(request("50000", "0", 0, 300_000));
+        assertThat(s.quantity()).isZero();
+        assertThat(s.limitingRule())
+                .isEqualTo("charges above 25% of the loss at stop (position too small to pay its costs)");
     }
 
     @Test

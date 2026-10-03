@@ -29,7 +29,7 @@ class RiskPropertiesTest {
                 "praman.risk.correlation-window-days=60", "praman.risk.correlation-limit=0.7",
                 "praman.risk.daily-loss-brake-pct=2", "praman.risk.drawdown-halve-pct=" + halve,
                 "praman.risk.drawdown-stop-pct=" + stop, "praman.risk.kill-switch-drawdown-pct=" + kill,
-                "praman.risk.kill-switch-consecutive-losses=6");
+                "praman.risk.kill-switch-consecutive-losses=6", "praman.risk.max-charges-to-loss-pct=25");
     }
 
     @Test

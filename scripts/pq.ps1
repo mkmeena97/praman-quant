@@ -101,7 +101,17 @@ if ($Backtest) {
     $outDir = (Join-Path (Get-Location) 'logs').Replace('\', '/')
     Get-ChildItem 'logs' -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^backtest-.*\.csv$' } |
         Remove-Item -Force -ErrorAction SilentlyContinue
-    $null = Run-App 'backtest' "--praman.backtest.run=$Strategy --praman.backtest.from=$btFrom --praman.backtest.to=$btTo --praman.backtest.capital=$Capital --praman.backtest.out-dir=$outDir"
+    # The exact code that ran: the git commit, marked "+changes" if files were edited locally.
+    $commit = (& git rev-parse --short HEAD 2>$null)
+    if (-not $commit) { $commit = 'unknown' }
+    elseif (& git status --porcelain --untracked-files=no 2>$null) { $commit = "$commit+changes" }
+    $null = Run-App 'backtest' "--praman.backtest.run=$Strategy --praman.backtest.from=$btFrom --praman.backtest.to=$btTo --praman.backtest.capital=$Capital --praman.backtest.out-dir=$outDir --praman.backtest.code-version=$commit"
+    Run-Sql 'Backtest runs so far (newest first): same inputs must give the same result hash' @'
+select id, started_at::timestamp(0) as started, strategy, date_from, date_to, capital, code_version, config_versions,
+       left(data_fingerprint, 8) as data, left(result_hash, 8) as result, final_equity, total_return_pct as return_pct,
+       max_drawdown_pct as max_dd_pct, trades, profit_factor as pf
+from backtest_run order by id desc limit 10;
+'@
     Write-Host ""
     Write-Host "Trades: logs\backtest-trades.csv   Daily equity: logs\backtest-equity.csv (open them in Excel)"
     Step 'Done'

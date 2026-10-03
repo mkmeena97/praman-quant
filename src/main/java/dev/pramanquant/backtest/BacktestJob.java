@@ -1,8 +1,10 @@
 package dev.pramanquant.backtest;
 
+import dev.pramanquant.config.ConfigHasher;
 import dev.pramanquant.config.CostProperties;
 import dev.pramanquant.config.PlanProperties;
 import dev.pramanquant.config.RiskProperties;
+import dev.pramanquant.config.UniverseProperties;
 import dev.pramanquant.costs.CostModel;
 import dev.pramanquant.market.MarketData;
 import dev.pramanquant.market.MarketDataLoader;
@@ -27,7 +29,9 @@ import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
 /**
- * Command-line job: run one strategy through the backtest engine on the imported history and print a summary.
+ * Command-line job: run one strategy through the backtest engine on the imported history, print a summary and
+ * save the run with its inputs (code version, config hashes, data fingerprint) and a hash of its result. If an
+ * earlier run had exactly the same inputs, the two result hashes are compared: they must be equal.
  * With praman.backtest.out-dir set, the trades and the daily equity are also written as CSV files.
  */
 @Component
@@ -36,35 +40,46 @@ import org.springframework.stereotype.Component;
 class BacktestJob implements ApplicationRunner {
 
     private static final Logger log = LoggerFactory.getLogger(BacktestJob.class);
+    private static final String[] CONFIG_FILES =
+            {"config/costs.yaml", "config/plans.yaml", "config/risk.yaml", "config/universe.yaml"};
 
     private final MarketDataLoader loader;
+    private final BacktestRunStore store;
+    private final ConfigHasher hasher;
     private final CostModel costs;
     private final CostProperties costProps;
     private final PlanProperties plans;
     private final RiskProperties risk;
+    private final UniverseProperties universe;
     private final String strategyName;
     private final LocalDate from;
     private final LocalDate to;
     private final Money capital;
     private final String outDir;
+    private final String codeVersion;
 
-    BacktestJob(MarketDataLoader loader, CostModel costs, CostProperties costProps, PlanProperties plans,
-            RiskProperties risk,
+    BacktestJob(MarketDataLoader loader, BacktestRunStore store, ConfigHasher hasher, CostModel costs,
+            CostProperties costProps, PlanProperties plans, RiskProperties risk, UniverseProperties universe,
             @Value("${praman.backtest.run}") String strategyName,
             @Value("${praman.backtest.from:2016-04-01}") LocalDate from,
             @Value("${praman.backtest.to:9999-12-31}") LocalDate to,
             @Value("${praman.backtest.capital:50000}") String capital,
-            @Value("${praman.backtest.out-dir:}") String outDir) {
+            @Value("${praman.backtest.out-dir:}") String outDir,
+            @Value("${praman.backtest.code-version:unknown}") String codeVersion) {
         this.loader = loader;
+        this.store = store;
+        this.hasher = hasher;
         this.costs = costs;
         this.costProps = costProps;
         this.plans = plans;
         this.risk = risk;
+        this.universe = universe;
         this.strategyName = strategyName;
         this.from = from;
         this.to = to;
         this.capital = Money.of(capital);
         this.outDir = outDir;
+        this.codeVersion = codeVersion;
     }
 
     @Override
@@ -75,19 +90,49 @@ class BacktestJob implements ApplicationRunner {
                     + BreakoutStrategy.NAME);
         };
         MarketData data = loader.load();
-        LocalDate end = to.isAfter(data.calendar().day(data.calendar().size() - 1))
-                ? data.calendar().day(data.calendar().size() - 1) : to;
+        LocalDate lastDay = data.calendar().day(data.calendar().size() - 1);
+        LocalDate end = to.isAfter(lastDay) ? lastDay : to;
         BacktestSettings settings = new BacktestSettings(from, end, capital);
-        log.info("Backtest starting: {} from {} to {} with {}, costs: {}, risk profile: {} (config versions: risk {},"
-                + " costs {}, plans {})", strategy.name(), from, end, BacktestSummary.rs(capital), costs.broker(),
-                risk.profile(), risk.version(), costProps.version(), plans.version());
+        String versions = "costs " + costProps.version() + ", plans " + plans.version() + ", risk " + risk.version()
+                + ", universe " + universe.version();
+        StringBuilder hashes = new StringBuilder();
+        for (String f : CONFIG_FILES) {
+            hashes.append(f).append('=').append(hasher.sha256(f)).append('\n');
+        }
+        BacktestRunStore.Inputs inputs = new BacktestRunStore.Inputs(strategy.name(), from, end,
+                capital.amount(), codeVersion, versions, BacktestRunStore.sha256(hashes.toString()), lastDay,
+                store.dataFingerprint());
+        log.info("Backtest starting: {} from {} to {} with {}, costs: {}, risk profile: {}, code {}, config {}",
+                strategy.name(), from, end, BacktestSummary.rs(capital), costs.broker(), risk.profile(), codeVersion,
+                versions);
+
         long t0 = System.currentTimeMillis();
         BacktestResult result = new BacktestEngine(data, strategy, new TradePlanner(plans),
                 new PositionSizer(risk, costs), costs,
                 new EngineRules(risk.maxOrderPctOfDailyTradedValue(), 20)).run(settings);
         log.info("Backtest finished in {} s", (System.currentTimeMillis() - t0) / 1000);
-        for (String line : BacktestSummary.lines(strategy.name(), settings, result, loader.indexCloses("Nifty 50"))) {
+
+        BacktestMetrics metrics = BacktestMetrics.of(settings, result, loader.indexCloses("Nifty 50"));
+        for (String line : BacktestSummary.lines(strategy.name(), metrics, result)) {
             log.info("Backtest result: {}", line);
+        }
+
+        String resultHash = BacktestRecords.resultHash(result);
+        BacktestRunStore.Earlier earlier = store.earlierWithSameInputs(inputs);
+        long id = store.save(inputs, metrics, result, resultHash);
+        if (earlier == null) {
+            log.info("Backtest saved as run {} (result hash {}). No earlier run had exactly these inputs.", id,
+                    resultHash.substring(0, 12));
+        } else if (earlier.resultHash().equals(resultHash)) {
+            log.info("Backtest saved as run {}. Reproducible: identical result to run {} with the same inputs.", id,
+                    earlier.id());
+        } else {
+            log.error("Backtest saved as run {}. NOT REPRODUCIBLE: run {} had the same inputs but a different result."
+                    + " Something in the engine is not deterministic; do not trust either run until this is fixed.",
+                    id, earlier.id());
+        }
+        if (codeVersion.endsWith("+changes") || codeVersion.equals("unknown")) {
+            log.warn("Backtest code version is '{}': the run cannot be tied to one exact commit.", codeVersion);
         }
         if (!outDir.isBlank()) {
             write(Path.of(outDir), result);
@@ -98,29 +143,14 @@ class BacktestJob implements ApplicationRunner {
         Files.createDirectories(dir);
         Path trades = dir.resolve("backtest-trades.csv");
         try (PrintWriter w = new PrintWriter(Files.newBufferedWriter(trades, StandardCharsets.UTF_8))) {
-            w.println("symbol,rule,signal_date,entry_date,entry_qty,entry_price,buy_charges,stop,target,exit_date,"
-                    + "exit_qty,exit_price,sell_charges,dividends,exit_reason,days_held,net_pnl");
-            for (Trade t : r.trades()) {
-                var p = t.plan();
-                w.println(String.join(",", t.symbol(), p.rule(), p.signalDate().toString(), t.entryDate().toString(),
-                        Long.toString(t.entryQuantity()), plain(t.entryPrice()), plain(t.buyCharges()), plain(p.stop()),
-                        plain(p.target()), t.exitDate().toString(), Long.toString(t.exitQuantity()),
-                        plain(t.exitPrice()), plain(t.sellCharges()), plain(t.dividends()), t.exitReason().name(),
-                        Integer.toString(t.daysHeld()), plain(t.netPnl())));
-            }
+            w.println(BacktestRecords.TRADE_HEADER);
+            r.trades().forEach(t -> w.println(BacktestRecords.line(t)));
         }
         Path equity = dir.resolve("backtest-equity.csv");
         try (PrintWriter w = new PrintWriter(Files.newBufferedWriter(equity, StandardCharsets.UTF_8))) {
-            w.println("date,cash,holdings,equity,positions");
-            for (EquityPoint e : r.equity()) {
-                w.println(e.date() + "," + plain(e.cash()) + "," + plain(e.holdings()) + "," + plain(e.equity()) + ","
-                        + e.positions());
-            }
+            w.println(BacktestRecords.EQUITY_HEADER);
+            r.equity().forEach(e -> w.println(BacktestRecords.line(e)));
         }
         log.info("Backtest files written: {} and {}", trades, equity);
-    }
-
-    private static String plain(Money m) {
-        return m.amount().toPlainString();
     }
 }
