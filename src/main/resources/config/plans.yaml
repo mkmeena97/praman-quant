@@ -1,0 +1,22 @@
+# Trade plan rules per horizon (roadmap: "Trade plan and NO-TRADE logic", "Horizon and risk buckets").
+# ATR is the simple average true range over atr-days. Prices are point-in-time adjusted.
+# Long-term values are starting points to be tested in phase 3, not results.
+# Any edit to this file needs a version bump.
+praman:
+  plans:
+    version: 1
+    atr-days: 14
+    swing:
+      entry-band-atr: 0.25      # entry range: signal-day close +/- 0.25 ATR, next session only
+      swing-low-days: 10        # stop just below the 10-day low ...
+      stop-min-atr: 0.75        # ... but at least 0.75 ATR from the close
+      stop-max-atr: 2           # ... and at most 2 ATR
+      reward-risk: 2            # target = close + 2 x stop distance
+      max-holding-days: 10      # exit at the next open after this many trading days (a rule may set 10 or 30)
+    long-term:
+      entry-band-atr: 0.5
+      swing-low-days: 60
+      stop-min-atr: 2
+      stop-max-atr: 4
+      reward-risk: 3
+      max-holding-days: 126     # about 6 months

@@ -8,6 +8,8 @@
   scripts\pq.bat -Full                             # 2016-01-01 until today (takes hours, resumable)
   scripts\pq.bat -SkipDownload                     # only import what is already in the folder
   scripts\pq.bat -ReportOnly                       # only print the database checks
+  scripts\pq.bat -Backtest                         # run the backtest on the data already imported
+  scripts\pq.bat -Backtest -Capital 100000 -From 2020-01-01
 
   Everything printed is also saved to logs\pq-latest.txt (replaced on every run). Attach that one file.
 #>
@@ -19,7 +21,10 @@ param(
     [string]$To = '2024-07-19',
     [switch]$Full,
     [switch]$SkipDownload,
-    [switch]$ReportOnly
+    [switch]$ReportOnly,
+    [switch]$Backtest,
+    [string]$Strategy = 'breakout-55d',
+    [string]$Capital = '50000'
 )
 
 $ErrorActionPreference = 'Continue'
@@ -74,7 +79,7 @@ function Run-App($name, $arguments) {
     $log = Join-Path (Get-Location) "logs\app-$name.txt"
     & mvn -B -ntp spring-boot:run "-Dspring-boot.run.arguments=$arguments --spring.main.web-application-type=none" 2>&1 |
         Tee-Object -FilePath $log |
-        ForEach-Object { if ($_ -match 'Bhavcopy|Archive|CorpAction|Corporate|Index import|Adjusted|Universe|WARN|ERROR|BUILD|Exception') { Write-Host $_ } }
+        ForEach-Object { if ($_ -match 'Bhavcopy|Archive|CorpAction|Corporate|Index import|Adjusted|Universe|Market data|Backtest|WARN|ERROR|BUILD|Exception') { Write-Host $_ } }
     return $log
 }
 
@@ -86,6 +91,23 @@ docker compose up -d --wait 2>&1 | ForEach-Object { "$_" } | Write-Host
 if ($LASTEXITCODE -ne 0) {
     Write-Host "Database did not start. Is Docker Desktop running?" -ForegroundColor Red
     Stop-Transcript | Out-Null; exit 1
+}
+
+if ($Backtest) {
+    # Uses only what is already in the database; run the normal pipeline first to bring the data up to date.
+    $btFrom = if ($PSBoundParameters.ContainsKey('From')) { $From } else { '2016-04-01' }
+    $btTo = if ($PSBoundParameters.ContainsKey('To')) { $To } else { '9999-12-31' }
+    Step "2. Backtest: $Strategy, $btFrom to $btTo, capital Rs $Capital"
+    $outDir = (Join-Path (Get-Location) 'logs').Replace('\', '/')
+    Get-ChildItem 'logs' -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^backtest-.*\.csv$' } |
+        Remove-Item -Force -ErrorAction SilentlyContinue
+    $null = Run-App 'backtest' "--praman.backtest.run=$Strategy --praman.backtest.from=$btFrom --praman.backtest.to=$btTo --praman.backtest.capital=$Capital --praman.backtest.out-dir=$outDir"
+    Write-Host ""
+    Write-Host "Trades: logs\backtest-trades.csv   Daily equity: logs\backtest-equity.csv (open them in Excel)"
+    Step 'Done'
+    Write-Host "Full output saved to: $logFile"
+    Stop-Transcript | Out-Null
+    exit 0
 }
 
 $importLog = $null

@@ -118,3 +118,27 @@ it and the sizing rules must respect a minimum position size. To be checked agai
 
 Spot check (3 Oct 2026): KEC 14 Nov 2024 matched NSE's open, high and low exactly; the close differed by Rs 2.05
 because websites show the last traded price, while NSE's official close is the average of the last 30 minutes.
+
+## Backtest engine rules (3 Oct 2026)
+
+- **Point in time.** At each close the strategy gets a `MarketView` for that day only. `History` throws if asked
+  for a bar after the view's day. Earlier prices are restated only for splits and bonuses whose ex-date has
+  passed (raw x factor(d) / factor(today)), so today's price is always the real traded price.
+- **Fills.** Buy at the next open if it is at or below the top of the entry range and above the stop; a gap
+  above the range is never chased. Stops are checked before targets; a gap through the stop fills at the open;
+  stop and target on the same day count as a loss. No fill on a day whose high equals its low (locked at a
+  circuit). An entry fills at most 1% of that day's traded value. Every fill gets 0.1% slippage against us and
+  the full Upstox charges; DP is charged once per stock per sell day.
+- **Time limit.** The entry day is holding day 1; after the close of the last holding day the position is sold
+  at the next open.
+- **Corporate actions.** Confirmed splits and bonuses restate held shares (fractions lost) and the stop and
+  target. Dividends with a known amount are paid to holders on the ex-date. A demerger, scheme, capital
+  reduction or delisting known before its ex-date makes the engine sell before it, and blocks new entries
+  whose holding period would cross it; one announced too late is taken as it comes (the loss stays).
+  A symbol rename (same ISIN, new symbol within 10 days) carries the position over.
+- **Write-off.** A held stock with no trade for 20 trading days is written off at zero.
+- **Sizing (simple, phase 2).** The largest quantity within: loss at stop with all costs <= 0.75% of equity, gap
+  loss (2 ATR through the stop) <= 1.5%, 25% of equity per stock, 1% of 20-day average traded value, free cash.
+  Then max 4 positions and 3% total open risk block new trades. Drawdown brakes, sector and correlation limits,
+  confidence scaling and the EV check come with the risk and strategy phases.
+- **Not yet:** dividends without an amount are not paid (pessimistic); taxes are not deducted.
