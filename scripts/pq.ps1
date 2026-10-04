@@ -12,6 +12,7 @@
   scripts\pq.bat -Backtest -Capital 100000 -From 2020-01-01
   scripts\pq.bat -Validate                         # full validation: look-ahead, walk-forward, stability, gate
   scripts\pq.bat -Validate -Strategy momentum -Capital 500000   # rules: breakout, momentum, pullback
+  scripts\pq.bat -Validate -Strategy momentum -Broker zerodha  # same, with another broker's charges (config/costs.yaml)
   scripts\pq.bat -Reports                          # print the saved reports of the last 3 validations again
 
   Everything printed is also saved to logs\pq-latest.txt (replaced on every run). Attach that one file.
@@ -32,7 +33,8 @@ param(
     [switch]$Validate,
     [switch]$Reports,
     [string]$Strategy = 'breakout-55d',
-    [string]$Capital = '50000'
+    [string]$Capital = '50000',
+    [string]$Broker = ''
 )
 
 $ErrorActionPreference = 'Continue'
@@ -130,7 +132,7 @@ if ($Validate) {
     $commit = (& git rev-parse --short HEAD 2>$null)
     if (-not $commit) { $commit = 'unknown' }
     elseif (& git status --porcelain --untracked-files=no 2>$null) { $commit = "$commit+changes" }
-    $null = Run-App 'validate' "--praman.validate.run=$family --praman.validate.from=$vFrom --praman.validate.to=$vTo --praman.validate.capital=$Capital --praman.backtest.code-version=$commit"
+    $null = Run-App 'validate' "--praman.validate.run=$family --praman.validate.from=$vFrom --praman.validate.to=$vTo --praman.validate.capital=$Capital --praman.backtest.code-version=$commit --praman.broker=$Broker"
     Run-Sql 'Validations so far (newest first)' @'
 select id, started_at::timestamp(0) as started, family, code_version, verdict,
        (select count(*) from strategy_variant v where v.validation_id = r.id) as backtests,
@@ -155,7 +157,7 @@ if ($Backtest) {
     $commit = (& git rev-parse --short HEAD 2>$null)
     if (-not $commit) { $commit = 'unknown' }
     elseif (& git status --porcelain --untracked-files=no 2>$null) { $commit = "$commit+changes" }
-    $null = Run-App 'backtest' "--praman.backtest.run=$Strategy --praman.backtest.from=$btFrom --praman.backtest.to=$btTo --praman.backtest.capital=$Capital --praman.backtest.out-dir=$outDir --praman.backtest.code-version=$commit"
+    $null = Run-App 'backtest' "--praman.backtest.run=$Strategy --praman.backtest.from=$btFrom --praman.backtest.to=$btTo --praman.backtest.capital=$Capital --praman.backtest.out-dir=$outDir --praman.backtest.code-version=$commit --praman.broker=$Broker"
     Run-Sql 'Backtest runs so far (newest first): same inputs must give the same result hash' @'
 select id, started_at::timestamp(0) as started, strategy, date_from, date_to, capital, code_version, config_versions,
        left(data_fingerprint, 8) as data, left(result_hash, 8) as result, final_equity, total_return_pct as return_pct,

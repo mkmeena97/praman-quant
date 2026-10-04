@@ -29,6 +29,7 @@ public final class BacktestSummary {
                 m.maxDrawdownPct(), m.maxDrawdownDate(), m.averagePositions()));
         out.add("Trades: " + m.closedTrades() + " closed, " + m.openTrades() + " still open at the end."
                 + " Candidates proposed: " + r.signals());
+        out.addAll(PlainWords.lines(m, r, ""));
         if (m.closedTrades() > 0) {
             out.add(String.format("Won %d of %d (%.0f%%). Profit factor (gross wins / gross losses): %s."
                     + " Average per trade: %s", m.won(), m.closedTrades(), m.winRatePct(),

@@ -77,4 +77,34 @@ class CostModelTest {
         assertThatThrownBy(() -> model.fillPrice(Side.BUY, Money.of("-1")))
                 .isInstanceOf(IllegalArgumentException.class);
     }
+
+    static final CostProperties.Delivery ZERODHA = new CostProperties.Delivery(BigDecimal.ZERO,
+            new BigDecimal("0.1"), new BigDecimal("0.1"), new BigDecimal("0.00307"), new BigDecimal("0.0001"),
+            new BigDecimal("0.015"), new BigDecimal("18"), new BigDecimal("13"), new BigDecimal("0.1"));
+
+    static final CostProperties BOTH = new CostProperties(3, "Upstox", UPSTOX,
+            java.util.Map.of("zerodha", new CostProperties.Alternative("Zerodha", ZERODHA)));
+
+    @Test
+    void aRunCanAskForAnotherBrokersRates() {
+        assertThat(CostModel.select(BOTH, "").broker()).isEqualTo("Upstox");
+        assertThat(CostModel.select(BOTH, "upstox").broker()).isEqualTo("Upstox");
+        CostModel zerodha = CostModel.select(BOTH, "Zerodha");
+        assertThat(zerodha.broker()).isEqualTo("Zerodha");
+        // The same Rs 11,000 sale: no brokerage, DP Rs 13 + GST (Zerodha publishes Rs 15.34 with GST)
+        Charges c = zerodha.deliverySell(Money.of("220").times(50), true);
+        assertThat(c.brokerage()).isEqualTo(Money.ZERO);
+        assertThat(c.stt()).isEqualTo(Money.of("11.00"));
+        assertThat(c.exchange()).isEqualTo(Money.of("0.34"));
+        assertThat(c.dp()).isEqualTo(Money.of("13.00"));
+        assertThat(c.gst()).isEqualTo(Money.of("2.40"));        // 18% of 0 + 0.34 + 0.01 + 13 = 2.403
+        assertThat(c.total()).isEqualTo(Money.of("26.75"));
+    }
+
+    @Test
+    void anUnknownBrokerIsRefusedNotSilentlyReplaced() {
+        assertThatThrownBy(() -> CostModel.select(BOTH, "zerodah"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Known: upstox, zerodha");
+    }
 }

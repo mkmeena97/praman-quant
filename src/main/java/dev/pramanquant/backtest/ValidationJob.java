@@ -1,6 +1,7 @@
 package dev.pramanquant.backtest;
 
 import dev.pramanquant.config.ConfigHasher;
+import dev.pramanquant.config.CostProperties;
 import dev.pramanquant.config.PlanProperties;
 import dev.pramanquant.config.PromotionProperties;
 import dev.pramanquant.config.RiskProperties;
@@ -58,7 +59,7 @@ class ValidationJob implements ApplicationRunner {
     private final String codeVersion;
 
     ValidationJob(MarketDataLoader loader, BacktestRunStore store, VariantLog variants, ConfigHasher hasher,
-            BatchFailures failures, CostModel costs, PlanProperties plans, RiskProperties risk,
+            BatchFailures failures, CostProperties costProps, PlanProperties plans, RiskProperties risk,
             PromotionProperties promotion,
             @Value("${praman.validate.run}") String family,
             @Value("${praman.validate.from:2016-04-01}") LocalDate from,
@@ -66,13 +67,14 @@ class ValidationJob implements ApplicationRunner {
             @Value("${praman.validate.capital:50000}") String capital,
             @Value("${praman.validate.train-years:4}") int trainYears,
             @Value("${praman.validate.lookahead-days:100}") int sampleDays,
-            @Value("${praman.backtest.code-version:unknown}") String codeVersion) {
+            @Value("${praman.backtest.code-version:unknown}") String codeVersion,
+            @Value("${praman.broker:}") String broker) {
         this.loader = loader;
         this.store = store;
         this.variants = variants;
         this.hasher = hasher;
         this.failures = failures;
-        this.costs = costs;
+        this.costs = CostModel.select(costProps, broker);
         this.plans = plans;
         this.risk = risk;
         this.promotion = promotion;
@@ -96,10 +98,11 @@ class ValidationJob implements ApplicationRunner {
         for (String f : CONFIG_FILES) {
             hashes.append(f).append('=').append(hasher.sha256(f)).append('\n');
         }
+        hashes.append("broker=").append(costs.broker()).append('\n');  // same files, other broker: other inputs
         long id = variants.startValidation(family, codeVersion, BacktestRunStore.sha256(hashes.toString()),
                 store.dataFingerprint());
-        log.info("Validation {} of '{}' from {} to {} with {} (code {})", id, family, from, end,
-                BacktestSummary.rs(capital), codeVersion);
+        log.info("Validation {} of '{}' from {} to {} with {}, charges of {} (code {})", id, family, from, end,
+                BacktestSummary.rs(capital), costs.broker(), codeVersion);
 
         // 1. Look-ahead: the base variant on many days, every grid variant on some
         int fromDay = data.calendar().ceilingIndex(from);
@@ -153,8 +156,9 @@ class ValidationJob implements ApplicationRunner {
         Validation.OutOfSample oos = v.outOfSample(windows, trials, comparable, 2026);
         List<Validation.GateRow> gate = v.gate(lookAhead, oos, baseRun, stability);
         String verdict = Validation.verdict(gate);
-        List<String> lines = ValidationReport.lines(family, lookAhead, baseRun, baseMc, stability, grid, windows,
-                trainYears, oos, gate, verdict);
+        String setup = "capital " + BacktestSummary.rs(capital) + ", charges of " + costs.broker();
+        List<String> lines = ValidationReport.lines(family, setup, lookAhead, baseRun, baseMc, stability, grid,
+                windows, trainYears, oos, gate, verdict);
         lines.forEach(l -> log.info("Validation result: {}", l));
         variants.finishValidation(id, verdict, String.join("\n", lines));
         log.info("Validation {} finished in {} s: {} backtests, verdict {}", id,

@@ -58,18 +58,19 @@ class BacktestJob implements ApplicationRunner {
     private final String outDir;
     private final String codeVersion;
 
-    BacktestJob(MarketDataLoader loader, BacktestRunStore store, ConfigHasher hasher, CostModel costs,
+    BacktestJob(MarketDataLoader loader, BacktestRunStore store, ConfigHasher hasher,
             CostProperties costProps, PlanProperties plans, RiskProperties risk, UniverseProperties universe,
             @Value("${praman.backtest.run}") String strategyName,
             @Value("${praman.backtest.from:2016-04-01}") LocalDate from,
             @Value("${praman.backtest.to:9999-12-31}") LocalDate to,
             @Value("${praman.backtest.capital:50000}") String capital,
             @Value("${praman.backtest.out-dir:}") String outDir,
-            @Value("${praman.backtest.code-version:unknown}") String codeVersion) {
+            @Value("${praman.backtest.code-version:unknown}") String codeVersion,
+            @Value("${praman.broker:}") String broker) {
         this.loader = loader;
         this.store = store;
         this.hasher = hasher;
-        this.costs = costs;
+        this.costs = CostModel.select(costProps, broker);
         this.costProps = costProps;
         this.plans = plans;
         this.risk = risk;
@@ -90,12 +91,13 @@ class BacktestJob implements ApplicationRunner {
         LocalDate lastDay = data.calendar().day(data.calendar().size() - 1);
         LocalDate end = to.isAfter(lastDay) ? lastDay : to;
         BacktestSettings settings = new BacktestSettings(from, end, capital);
-        String versions = "costs " + costProps.version() + ", plans " + plans.version() + ", risk " + risk.version()
-                + ", universe " + universe.version();
+        String versions = "costs " + costProps.version() + " (" + costs.broker() + "), plans " + plans.version()
+                + ", risk " + risk.version() + ", universe " + universe.version();
         StringBuilder hashes = new StringBuilder();
         for (String f : CONFIG_FILES) {
             hashes.append(f).append('=').append(hasher.sha256(f)).append('\n');
         }
+        hashes.append("broker=").append(costs.broker()).append('\n');  // same files, other broker: other inputs
         BacktestRunStore.Inputs inputs = new BacktestRunStore.Inputs(strategy.name(), from, end,
                 capital.amount(), codeVersion, versions, BacktestRunStore.sha256(hashes.toString()), lastDay,
                 store.dataFingerprint());

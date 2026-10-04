@@ -201,3 +201,16 @@ Midcap 150 + Smallcap 250.
   then the survivors at Rs 50,000 (is it tradeable for us). At Rs 50,000 every rule stops trading once equity falls
   to about Rs 39,000, because the charges-to-risk rule then refuses everything; final results there measure how
   fast that floor is reached more than the rule itself.
+
+## Reports in plain words; a second broker for comparison (4 Oct 2026)
+
+- **Plain words** in every backtest and validation report: picks per month, most stocks held at once, the typical
+  (median) pick's amount, holding days and round-trip charges plus slippage as a percentage of the amount, the
+  total charges and slippage as a share of the starting money, and one real pick (the one with the median amount)
+  written out as the system would give it: buy price limit, target, stop, time limit, and what happened.
+  Reason: "343 trades" read as "343 stocks at once"; the report must say it is about 3 picks a month for 10 years.
+- **costs.yaml version 3** adds `alternatives` with Zerodha (zero delivery brokerage, DP Rs 13 + GST; taxes and
+  exchange fees are the same for every broker). `pq.bat -Broker zerodha` runs a backtest or validation with those
+  rates. Upstox stays the default because it is the account in use. The broker is part of a run's inputs hash, so
+  an Upstox run and a Zerodha run are never compared as "the same inputs". Running another broker is not a new
+  strategy variant: it does not raise the trial count of the deflated Sharpe.

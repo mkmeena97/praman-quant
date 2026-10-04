@@ -11,11 +11,11 @@ final class ValidationReport {
 
     private ValidationReport() {}
 
-    static List<String> lines(String family, LookAheadCheck.Result lookAhead, Run base, Stats.MonteCarlo baseMc,
-            List<Run> stability, List<Run> grid, List<Window> windows, int trainYears, Validation.OutOfSample oos,
+    static List<String> lines(String family, String setup, LookAheadCheck.Result lookAhead, Run base,
+            Stats.MonteCarlo baseMc, List<Run> stability, List<Run> grid, List<Window> windows, int trainYears, Validation.OutOfSample oos,
             List<GateRow> gate, String verdict) {
         List<String> out = new ArrayList<>();
-        out.add("VALIDATION of strategy family '" + family + "'");
+        out.add("VALIDATION of strategy family '" + family + "' (" + setup + ")");
         out.add("");
         out.add(String.format("1. Look-ahead check: %s. On %d sampled days the signals were the same with and without"
                 + " the data after that day.", lookAhead.passed() ? "PASS" : "FAIL", lookAhead.daysChecked()));
@@ -27,6 +27,7 @@ final class ValidationReport {
         out.add("   Where the money went: the rule's own price moves " + BacktestSummary.rs(base.metrics().beforeCosts())
                 + ", slippage -" + BacktestSummary.rs(base.metrics().slippage()) + ", charges -"
                 + BacktestSummary.rs(base.metrics().charges()) + ", net " + BacktestSummary.rs(base.metrics().net()));
+        out.addAll(PlainWords.lines(base.metrics(), base.result(), "   "));
         if (baseMc != null) {
             out.add(String.format("   Same trades in 1,000 random orders: worst fall median %.1f%%, 95th percentile"
                     + " %.1f%%, worst %.1f%%; %.0f%% of orders lose half the money at some point.",

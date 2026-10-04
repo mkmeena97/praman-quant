@@ -34,6 +34,23 @@ public final class CostModel {
         this.rates = Objects.requireNonNull(rates);
     }
 
+    /**
+     * The cost model a run asked for: blank means the default broker, otherwise the key of one of the alternatives
+     * (case does not matter). An unknown name fails and lists the known ones, so a typo never silently runs Upstox.
+     */
+    public static CostModel select(CostProperties costs, String name) {
+        if (name == null || name.isBlank() || name.equalsIgnoreCase(costs.broker())) {
+            return new CostModel(costs.broker(), costs.delivery());
+        }
+        for (var e : costs.alternatives().entrySet()) {
+            if (e.getKey().equalsIgnoreCase(name) || e.getValue().broker().equalsIgnoreCase(name)) {
+                return new CostModel(e.getValue().broker(), e.getValue().delivery());
+            }
+        }
+        throw new IllegalArgumentException("Unknown broker '" + name + "'. Known: " + costs.broker().toLowerCase()
+                + (costs.alternatives().isEmpty() ? "" : ", " + String.join(", ", costs.alternatives().keySet())));
+    }
+
     public String broker() {
         return broker;
     }

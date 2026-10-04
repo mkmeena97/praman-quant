@@ -63,8 +63,12 @@ class ValidationTest {
         assertThat(gate.get(1).status()).isEqualTo(Validation.Status.FAIL);           // far fewer than 200 trades
         assertThat(Validation.verdict(gate)).isEqualTo("REJECT");
         assertThat(oos.trials()).isEqualTo(13);
-        List<String> report = ValidationReport.lines("breakout", new LookAheadCheck.Result(50, List.of()), base, null,
-                stability, List.of(), windows, 1, oos, gate, "REJECT");
+        List<String> report = ValidationReport.lines("breakout", "capital Rs 50,000.00, charges of Upstox",
+                new LookAheadCheck.Result(50, List.of()), base, null, stability, List.of(), windows, 1, oos, gate,
+                "REJECT");
+        assertThat(report.get(0)).isEqualTo("VALIDATION of strategy family 'breakout' (capital Rs 50,000.00,"
+                + " charges of Upstox)");
+        assertThat(report.stream().anyMatch(l -> l.startsWith("   In plain words: "))).isTrue();
         assertThat(report.get(report.size() - 1)).startsWith("VERDICT: REJECT");
     }
 
