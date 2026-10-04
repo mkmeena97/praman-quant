@@ -54,7 +54,7 @@ class NseFilingsDownloader implements ApplicationRunner {
             @Value("${praman.filings.from:2016-01-01}") LocalDate from,
             @Value("${praman.filings.to:#{null}}") LocalDate to,
             @Value("${praman.filings.delay-ms:1500}") long delayMs,
-            @Value("${praman.filings.kinds:announcements,insider,results}") List<String> kinds) {
+            @Value("${praman.filings.kinds:insider,results,announcements}") List<String> kinds) {
         this.dir = Path.of(dir);
         this.from = from;
         this.to = to;

@@ -235,3 +235,9 @@ Midcap 150 + Smallcap 250.
   run, because late filings can still appear; a changed file replaces its earlier rows.
 - **Cut-off check:** the report shows the largest file per kind and how many files share that size, to catch NSE
   silently capping a list.
+- **First run (2024-06-03 to 2024-07-19):** NSE answered every request; all field names the views read exist,
+  and 100% of rows have a symbol and a publication time. 21,298 announcements, 2,998 insider trades and 815 results
+  filings in seven weeks; the largest files (1,063 / 636 / 377 rows) are unique sizes, so no sign of a cap. The
+  full download fetches insider trades and results first (the event rules need them) and announcements last
+  (about 4 hours, about 1.2 GB). Open point: about a sixth of insider rows have person category "-"; to be
+  understood before the promoter-buying rule relies on that column.
