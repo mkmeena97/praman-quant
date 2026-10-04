@@ -19,8 +19,13 @@ public record BacktestMetrics(LocalDate first, LocalDate last, double years, Mon
         double totalReturnPct, double cagrPct, double maxDrawdownPct, LocalDate maxDrawdownDate,
         double averagePositions, Double benchmarkReturnPct, Double benchmarkCagrPct, int closedTrades,
         int openTrades, int won, Double winRatePct, BigDecimal profitFactor, Money averagePerTrade,
-        Money beforeCharges, Money charges, Money net, Money dividends, Money medianPosition,
+        Money beforeCharges, Money charges, Money net, Money dividends, Money slippage, Money medianPosition,
         Money tenthPercentilePosition, Map<ExitReason, Integer> exitReasons) {
+
+    /** The rule's own result: what the trades made before slippage and before charges. */
+    public Money beforeCosts() {
+        return beforeCharges.plus(slippage);
+    }
 
     public static BacktestMetrics of(BacktestSettings settings, BacktestResult r,
             NavigableMap<LocalDate, BigDecimal> benchmark) {
@@ -60,6 +65,7 @@ public record BacktestMetrics(LocalDate first, LocalDate last, double years, Mon
         Money charges = Money.ZERO;
         Money dividends = Money.ZERO;
         Money net = Money.ZERO;
+        Money slippage = Money.ZERO;
         int won = 0;
         int closed = 0;
         Map<ExitReason, Integer> reasons = new EnumMap<>(ExitReason.class);
@@ -69,6 +75,7 @@ public record BacktestMetrics(LocalDate first, LocalDate last, double years, Mon
             charges = charges.plus(t.buyCharges()).plus(t.sellCharges());
             dividends = dividends.plus(t.dividends());
             net = net.plus(t.netPnl());
+            slippage = slippage.plus(t.slippage());
             reasons.merge(t.exitReason(), 1, Integer::sum);
             if (t.exitReason() == ExitReason.OPEN_AT_END) {
                 continue;
@@ -88,7 +95,7 @@ public record BacktestMetrics(LocalDate first, LocalDate last, double years, Mon
                 : Money.of(wins.plus(losses).amount().divide(BigDecimal.valueOf(closed), 2, RoundingMode.HALF_UP));
         return new BacktestMetrics(first.date(), last.date(), years, start, last.equity(), total * 100, cagr * 100,
                 maxDd * 100, ddDate, avgPositions, bRet, bCagr, closed, r.trades().size() - closed, won,
-                closed == 0 ? null : 100.0 * won / closed, pf, avg, net.plus(charges), charges, net, dividends,
+                closed == 0 ? null : 100.0 * won / closed, pf, avg, net.plus(charges), charges, net, dividends, slippage,
                 sizes.isEmpty() ? Money.ZERO : Money.of(sizes.get(sizes.size() / 2)),
                 sizes.isEmpty() ? Money.ZERO : Money.of(sizes.get(sizes.size() / 10)), reasons);
     }

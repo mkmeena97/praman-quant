@@ -13,6 +13,7 @@ final class Position {
     final int entryDay;
     final long entryQuantity;
     final Money entryPrice;
+    final Money entryReference;
     final Money buyCharges;
     final Money lossAtStop;
     long quantity;
@@ -23,13 +24,15 @@ final class Position {
     int daysWithoutTrading;
     ExitReason exitAtNextOpen;
 
-    Position(TradePlan plan, int entryDay, long quantity, Money entryPrice, Money buyCharges, Money lossAtStop) {
+    Position(TradePlan plan, int entryDay, long quantity, Money entryReference, Money entryPrice, Money buyCharges,
+            Money lossAtStop) {
         this.symbol = plan.symbol();
         this.plan = plan;
         this.entryDay = entryDay;
         this.entryQuantity = quantity;
         this.quantity = quantity;
         this.entryPrice = entryPrice;
+        this.entryReference = entryReference;
         this.buyCharges = buyCharges;
         this.lossAtStop = lossAtStop;
         this.stop = plan.stop();

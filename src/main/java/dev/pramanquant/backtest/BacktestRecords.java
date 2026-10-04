@@ -10,7 +10,7 @@ import java.util.HexFormat;
 final class BacktestRecords {
 
     static final String TRADE_HEADER = "symbol,rule,signal_date,entry_date,entry_qty,entry_price,buy_charges,stop,"
-            + "target,exit_date,exit_qty,exit_price,sell_charges,dividends,exit_reason,days_held,net_pnl";
+            + "target,exit_date,exit_qty,exit_price,sell_charges,dividends,exit_reason,days_held,net_pnl,entry_ref,exit_ref";
     static final String EQUITY_HEADER = "date,cash,holdings,equity,positions";
 
     private BacktestRecords() {}
@@ -21,7 +21,7 @@ final class BacktestRecords {
                 Long.toString(t.entryQuantity()), plain(t.entryPrice()), plain(t.buyCharges()), plain(p.stop()),
                 plain(p.target()), t.exitDate().toString(), Long.toString(t.exitQuantity()), plain(t.exitPrice()),
                 plain(t.sellCharges()), plain(t.dividends()), t.exitReason().name(), Integer.toString(t.daysHeld()),
-                plain(t.netPnl()));
+                plain(t.netPnl()), plain(t.entryReference()), plain(t.exitReference()));
     }
 
     static String line(EquityPoint e) {

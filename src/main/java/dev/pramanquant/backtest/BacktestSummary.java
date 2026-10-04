@@ -34,8 +34,9 @@ public final class BacktestSummary {
                     + " Average per trade: %s", m.won(), m.closedTrades(), m.winRatePct(),
                     m.profitFactor() == null ? "no losses" : m.profitFactor().toPlainString(), rs(m.averagePerTrade())));
         }
-        out.add("Result of all trades: " + rs(m.beforeCharges()) + " before charges (slippage included), "
-                + rs(m.charges()) + " charges, " + rs(m.net()) + " net. Dividends received: " + rs(m.dividends()));
+        out.add("Where the money went: the rule's own price moves " + rs(m.beforeCosts()) + ", slippage -"
+                + rs(m.slippage()) + ", charges -" + rs(m.charges()) + ", net " + rs(m.net())
+                + " (dividends received, included above: " + rs(m.dividends()) + ")");
         if (!r.trades().isEmpty()) {
             out.add("Position size: median " + rs(m.medianPosition()) + ", smallest tenth below "
                     + rs(m.tenthPercentilePosition()));

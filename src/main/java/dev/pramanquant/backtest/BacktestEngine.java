@@ -187,7 +187,7 @@ public final class BacktestEngine {
             Money loss = qty == pb.quantity() ? pb.lossAtStop()
                     : pb.lossAtStop().times(BigDecimal.valueOf(qty).divide(BigDecimal.valueOf(pb.quantity()), 10,
                             RoundingMode.HALF_UP));
-            open.add(new Position(plan, c, qty, fill, charges.total(), loss));
+            open.add(new Position(plan, c, qty, openPrice, fill, charges.total(), loss));
         }
 
         void duringDay(int c) {
@@ -224,7 +224,7 @@ public final class BacktestEngine {
                 int last = s == null ? -1 : s.lastBarUpTo(c);
                 p.daysWithoutTrading = s != null && s.barOn(c) >= 0 ? 0 : p.daysWithoutTrading + 1;
                 if (p.daysWithoutTrading >= rules.noTradingWriteOffDays()) {
-                    close(p, c, Money.ZERO, Money.ZERO, ExitReason.NO_TRADING);
+                    close(p, c, Money.ZERO, Money.ZERO, Money.ZERO, ExitReason.NO_TRADING);
                     it.remove();
                     continue;
                 }
@@ -314,15 +314,15 @@ public final class BacktestEngine {
             Money fill = costs.fillPrice(Side.SELL, price);
             Money value = fill.times(p.quantity);
             Charges charges = costs.deliverySell(value, soldToday.add(p.symbol));
-            close(p, c, fill, charges.total(), reason);
+            close(p, c, price, fill, charges.total(), reason);
         }
 
-        void close(Position p, int c, Money fill, Money sellCharges, ExitReason reason) {
+        void close(Position p, int c, Money reference, Money fill, Money sellCharges, ExitReason reason) {
             Money proceeds = fill.times(p.quantity).minus(sellCharges);
             cash = cash.plus(proceeds);
             trades.add(new Trade(p.plan, data.calendar().day(p.entryDay), p.entryQuantity, p.entryPrice,
                     p.buyCharges, data.calendar().day(c), p.quantity, fill, sellCharges, p.dividends, reason,
-                    c - p.entryDay + 1, proceeds.minus(p.cost()).plus(p.dividends)));
+                    c - p.entryDay + 1, proceeds.minus(p.cost()).plus(p.dividends), p.entryReference, reference));
         }
 
         void finish(int end) {
@@ -333,7 +333,7 @@ public final class BacktestEngine {
                 trades.add(new Trade(p.plan, data.calendar().day(p.entryDay), p.entryQuantity, p.entryPrice,
                         p.buyCharges, data.calendar().day(end), p.quantity, price, Money.ZERO, p.dividends,
                         ExitReason.OPEN_AT_END, end - p.entryDay + 1,
-                        price.times(p.quantity).minus(p.cost()).plus(p.dividends)));
+                        price.times(p.quantity).minus(p.cost()).plus(p.dividends), p.entryReference, price));
             }
             open.clear();
         }

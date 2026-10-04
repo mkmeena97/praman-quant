@@ -112,6 +112,10 @@ class BacktestEngineTest {
         assertThat(t.exitPrice()).isEqualTo(Money.of("109.89"));   // 110 less 0.1%
         assertThat(t.sellCharges()).isEqualTo(Money.of("48.24"));
         assertThat(t.netPnl()).isEqualTo(Money.of("24.87"));       // 1,098.90 - 48.24 - 1,025.79
+        // slippage: bought at 100.10 instead of the open of 100, sold at 109.89 instead of the target of 110
+        assertThat(t.entryReference()).isEqualTo(Money.of("100.00"));
+        assertThat(t.exitReference()).isEqualTo(Money.of("110.00"));
+        assertThat(t.slippage()).isEqualTo(Money.of("2.10"));       // 10 x 0.10 + 10 x 0.11
         assertThat(finalEquity(r)).isEqualTo(Money.of("100024.87"));
         // the day of the purchase: cash 98,974.21 plus 10 shares at the close of 100
         assertThat(r.equity().get(6).cash()).isEqualTo(Money.of("98974.21"));

@@ -31,7 +31,7 @@ class BacktestRunStoreIT {
         TradePlan plan = new TradePlan("ABC", Horizon.SWING, "test", D1, Money.of("100"), Money.of("99"),
                 Money.of("101"), Money.of("95"), Money.of("110"), 10, new BigDecimal("2"));
         Trade t = new Trade(plan, D2, 10, Money.of("100.10"), Money.of("24.79"), D2, 10, Money.of("109.89"),
-                Money.of("48.24"), Money.ZERO, ExitReason.TARGET, 1, Money.of("24.87"));
+                Money.of("48.24"), Money.ZERO, ExitReason.TARGET, 1, Money.of("24.87"), Money.of("100"), Money.of("110"));
         return new BacktestResult(List.of(t), List.of(
                 new EquityPoint(D1, Money.of("50000"), Money.ZERO, Money.of("50000"), 0),
                 new EquityPoint(D2, Money.of("50024.87"), Money.ZERO, Money.of("50024.87"), 0)), Map.of(), 1);

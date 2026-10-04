@@ -117,6 +117,11 @@ class EngineInvariantsTest {
                 assertThat(t.entryQuantity()).isPositive();
                 assertThat(t.exitDate()).isAfterOrEqualTo(t.entryDate());
                 assertThat(t.entryDate()).isAfter(t.plan().signalDate());
+                // the money adds up: price moves at reference prices - slippage - charges + dividends = net
+                Money raw = t.exitReference().times(t.exitQuantity()).minus(t.entryReference().times(t.entryQuantity()));
+                assertThat(raw.minus(t.slippage()).minus(t.buyCharges()).minus(t.sellCharges()).plus(t.dividends()))
+                        .isEqualTo(t.netPnl());
+                assertThat(t.slippage().isNegative()).isFalse();
             }
             EquityPoint last = r.equity().get(r.equity().size() - 1);
             assertThat(last.cash()).isEqualTo(expected);

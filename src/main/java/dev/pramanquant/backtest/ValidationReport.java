@@ -24,6 +24,9 @@ final class ValidationReport {
         out.add(String.format("   %s, %d trades, profit factor %s, Sharpe %s, worst fall %.1f%%",
                 signedPct(base.metrics().totalReturnPct()), base.metrics().closedTrades(), pf(base),
                 Validation.fmt(base.sharpe()), base.metrics().maxDrawdownPct()));
+        out.add("   Where the money went: the rule's own price moves " + BacktestSummary.rs(base.metrics().beforeCosts())
+                + ", slippage -" + BacktestSummary.rs(base.metrics().slippage()) + ", charges -"
+                + BacktestSummary.rs(base.metrics().charges()) + ", net " + BacktestSummary.rs(base.metrics().net()));
         if (baseMc != null) {
             out.add(String.format("   Same trades in 1,000 random orders: worst fall median %.1f%%, 95th percentile"
                     + " %.1f%%, worst %.1f%%; %.0f%% of orders lose half the money at some point.",
@@ -52,6 +55,18 @@ final class ValidationReport {
                 + " (Nifty 50 %s), deflated Sharpe %s after %d variants tried", oos.trades(), oos.net(),
                 Validation.fmt(oos.profitFactor()), Validation.fmt(oos.sharpe()), Validation.fmt(oos.niftySharpe()),
                 Validation.fmt(oos.deflatedSharpe()), oos.trials()));
+        dev.pramanquant.money.Money raw = dev.pramanquant.money.Money.ZERO;
+        dev.pramanquant.money.Money slip = dev.pramanquant.money.Money.ZERO;
+        dev.pramanquant.money.Money chg = dev.pramanquant.money.Money.ZERO;
+        for (Window w : windows) {
+            raw = raw.plus(w.test().metrics().beforeCosts());
+            slip = slip.plus(w.test().metrics().slippage());
+            chg = chg.plus(w.test().metrics().charges());
+        }
+        out.add("   Where the money went in the test years: the rule's own price moves " + BacktestSummary.rs(raw)
+                + ", slippage -" + BacktestSummary.rs(slip) + ", charges -" + BacktestSummary.rs(chg) + ".");
+        out.add("   (If the first figure is positive, the rule does find something, and its costs are what lose: fewer,"
+                + " longer trades may rescue it. If it is negative, the idea itself does not work here.)");
         out.add("");
         out.add("6. Test-year trades by market condition on the signal day (Nifty 50 trend and volatility)");
         out.add(String.format("   %-30s %7s %12s %6s", "condition", "trades", "net (Rs)", "PF"));
