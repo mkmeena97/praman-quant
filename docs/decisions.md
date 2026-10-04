@@ -261,3 +261,15 @@ Midcap 150 + Smallcap 250.
   entry at the first 9:15 open after publication; moves over 5, 20 and 60 trading days against the Nifty 50 and
   against the average top-500 stock over the same days; split by purchase size, by disclosure delay and by year.
   Only measures; any rule built on it goes through the full validation and its variant log.
+- **Result (4,166 purchases in the top-500 universe, 2016 to April 2026):** after the first open following the
+  disclosure, the stock beat the average top-500 stock by +0.41% (5 days), +0.83% (20) and +1.40% (60) on
+  average, each about five standard errors from zero, and the 20-day average was positive in 10 of 11 years. But
+  the median is about zero (+0.07% at 20 days) and only 50% of purchases beat the average stock: the average
+  comes from a minority of large winners. Before costs, 0.8% in 20 days is about one round trip of costs at our
+  size. Smaller purchases (under Rs 10 lakh) look better (+1.51%, median +0.96%, 368 cases), but that is one slice
+  among several looked at, so it is a hypothesis, not a finding.
+- **Decision:** by the roadmap's own rule (keep an event type only if its effect is consistent and beats costs),
+  promoter buying is **not** a standalone strategy. It is kept as an input for the later model (phase 5), where
+  it can combine with other signals. Results timing for 2025-26 comes from announcements ("Outcome of Board
+  Meeting", "Financial Result Updates", "Integrated Filing- Financial"); insider trades end in April 2026 until
+  NSE's new list address is found.
