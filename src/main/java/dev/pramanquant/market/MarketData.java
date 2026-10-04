@@ -40,10 +40,23 @@ public final class MarketData {
     private final Map<Integer, List<Dividend>> dividendsByDay = new HashMap<>();
     private final Map<String, List<ExitEvent>> exitEventsBySymbol = new HashMap<>();
     private final Map<Integer, List<Rename>> renamesByDay = new HashMap<>();
+    /** Nifty 50 close on each calendar day, NaN where there is none. */
+    private final double[] nifty;
 
     public MarketData(TradingCalendar calendar, Map<String, SymbolSeries> series,
             Map<Integer, ? extends Set<String>> universeByStartDay, List<Split> splits, List<Dividend> dividends,
             List<ExitEvent> exitEvents, List<Rename> renames) {
+        this(calendar, series, universeByStartDay, splits, dividends, exitEvents, renames, null);
+    }
+
+    /** @param nifty Nifty 50 close per calendar day (NaN where missing), or null if not loaded */
+    public MarketData(TradingCalendar calendar, Map<String, SymbolSeries> series,
+            Map<Integer, ? extends Set<String>> universeByStartDay, List<Split> splits, List<Dividend> dividends,
+            List<ExitEvent> exitEvents, List<Rename> renames, double[] nifty) {
+        this.nifty = nanArray(calendar.size());
+        if (nifty != null) {
+            System.arraycopy(nifty, 0, this.nifty, 0, Math.min(nifty.length, calendar.size()));
+        }
         this.calendar = calendar;
         this.series = Map.copyOf(series);
         TreeMap<Integer, Set<String>> u = new TreeMap<>();
@@ -123,7 +136,18 @@ public final class MarketData {
                 rn.addAll(l);
             }
         });
-        return new MarketData(calendar.first(c + 1), cut, u, sp, dv, ev, rn);
+        return new MarketData(calendar.first(c + 1), cut, u, sp, dv, ev, rn, java.util.Arrays.copyOf(nifty, c + 1));
+    }
+
+    /** Nifty 50 closes from day 0 to day c inclusive, days without a close left out. */
+    double[] niftyUpTo(int c) {
+        return java.util.Arrays.stream(nifty, 0, c + 1).filter(x -> !Double.isNaN(x)).toArray();
+    }
+
+    private static double[] nanArray(int n) {
+        double[] a = new double[n];
+        java.util.Arrays.fill(a, Double.NaN);
+        return a;
     }
 
     /** The point-in-time view at the close of calendar day c. */

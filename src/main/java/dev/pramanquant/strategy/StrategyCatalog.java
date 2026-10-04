@@ -35,12 +35,12 @@ public final class StrategyCatalog {
         }
     }
 
-    private static final Set<String> WHOLE_NUMBERS = Set.of("lookback", "hold");
+    private static final Set<String> WHOLE_NUMBERS = Set.of("lookback", "hold", "skip", "sma", "top");
 
     private StrategyCatalog() {}
 
     public static Set<String> families() {
-        return Set.of(BreakoutStrategy.FAMILY);
+        return Set.of(BreakoutStrategy.FAMILY, MomentumStrategy.FAMILY, PullbackStrategy.FAMILY);
     }
 
     public static Variant defaults(String family) {
@@ -48,17 +48,33 @@ public final class StrategyCatalog {
             case BreakoutStrategy.FAMILY -> new Variant(family, Map.of("lookback", 55.0, "volume", 1.5, "hold", 10.0)
                     .entrySet().stream().sorted(Map.Entry.comparingByKey())
                     .collect(LinkedHashMap::new, (m, e) -> m.put(e.getKey(), e.getValue()), Map::putAll));
+            case MomentumStrategy.FAMILY -> sorted(family, Map.of("lookback", 126.0, "skip", 21.0, "sma", 200.0,
+                    "top", 10.0, "hold", 30.0));
+            case PullbackStrategy.FAMILY -> sorted(family, Map.of("sma", 200.0, "rsi", 40.0, "hold", 10.0));
             default -> throw new IllegalArgumentException("unknown strategy family '" + family + "'; known: "
                     + families());
         };
+    }
+
+    private static Variant sorted(String family, Map<String, Double> params) {
+        Map<String, Double> m = new LinkedHashMap<>();
+        params.entrySet().stream().sorted(Map.Entry.comparingByKey()).forEach(e -> m.put(e.getKey(), e.getValue()));
+        return new Variant(family, m);
     }
 
     public static Strategy create(Variant v) {
         return switch (v.family()) {
             case BreakoutStrategy.FAMILY -> new BreakoutStrategy((int) Math.round(v.params().get("lookback")),
                     v.params().get("volume"), (int) Math.round(v.params().get("hold")));
+            case MomentumStrategy.FAMILY -> new MomentumStrategy(i(v, "lookback"), i(v, "skip"), i(v, "sma"), i(v, "top"),
+                    i(v, "hold"));
+            case PullbackStrategy.FAMILY -> new PullbackStrategy(i(v, "sma"), v.params().get("rsi"), i(v, "hold"));
             default -> throw new IllegalArgumentException("unknown strategy family '" + v.family() + "'");
         };
+    }
+
+    private static int i(Variant v, String p) {
+        return (int) Math.round(v.params().get(p));
     }
 
     /**
@@ -73,6 +89,20 @@ public final class StrategyCatalog {
                 for (double lookback : new double[] {20, 55, 100}) {
                     for (double hold : new double[] {10, 30}) {
                         out.add(d.with("lookback", lookback).with("hold", hold));
+                    }
+                }
+            }
+            case MomentumStrategy.FAMILY -> {
+                for (double lookback : new double[] {126, 252}) {
+                    for (double hold : new double[] {20, 30}) {
+                        out.add(d.with("lookback", lookback).with("hold", hold));
+                    }
+                }
+            }
+            case PullbackStrategy.FAMILY -> {
+                for (double rsi : new double[] {30, 40}) {
+                    for (double hold : new double[] {5, 10}) {
+                        out.add(d.with("rsi", rsi).with("hold", hold));
                     }
                 }
             }

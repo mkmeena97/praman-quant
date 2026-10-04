@@ -69,4 +69,37 @@ class HistoryTest {
     void theUniverseIsTheLatestListStartingOnOrBeforeTheDay() {
         assertThat(data().viewAt(0).universe()).containsExactly("ABC");
     }
+
+    @Test
+    void averagesReturnsAndRsiWorkedByHand() {
+        // closes 10, 11, 10.5, 11.5, 11: changes +1, -0.5, +1, -0.5
+        List<LocalDate> days = new ArrayList<>();
+        SymbolSeries.Builder b = SymbolSeries.builder("RSI", 5);
+        int[] closes = {1000, 1100, 1050, 1150, 1100};
+        for (int i = 0; i < 5; i++) {
+            days.add(LocalDate.of(2026, 2, 2).plusDays(i));
+            b.bar(i, closes[i], closes[i] + 10, closes[i] - 10, closes[i], 100, 1000, 1.0);
+        }
+        MarketData data = new MarketData(new TradingCalendar(days), Map.of("RSI", b.build()), Map.of(0, Set.of("RSI")),
+                List.of(), List.of(), List.of(), List.of());
+        History h = data.viewAt(4).history("RSI").orElseThrow();
+        assertThat(h.sma(3)).isEqualTo(11.0);                                    // (10.5 + 11.5 + 11) / 3
+        assertThat(h.returnOver(4, 1)).isCloseTo(0.15, org.assertj.core.data.Offset.offset(1e-12)); // 11.5 / 10 - 1
+        assertThat(h.rsi(4, 0)).isCloseTo(200.0 / 3, org.assertj.core.data.Offset.offset(1e-9));   // gains 2, losses 1
+        assertThat(h.rsi(2, 1)).isCloseTo(200.0 / 3, org.assertj.core.data.Offset.offset(1e-9));   // -0.5, +1
+        assertThat(h.rsi(4, 1)).isNaN();                                          // needs a day before day 0
+        assertThat(h.returnOver(5, 0)).isNaN();
+    }
+
+    @Test
+    void theViewKnowsTheFirstTradingDayOfAMonthAndTheNiftySoFar() {
+        List<LocalDate> days = List.of(LocalDate.of(2026, 1, 29), LocalDate.of(2026, 1, 30), LocalDate.of(2026, 2, 2),
+                LocalDate.of(2026, 2, 3));
+        MarketData data = new MarketData(new TradingCalendar(days), Map.of(), Map.of(), List.of(), List.of(), List.of(),
+                List.of(), new double[] {100, Double.NaN, 102, 103});
+        assertThat(data.viewAt(1).firstTradingDayOfMonth()).isFalse();
+        assertThat(data.viewAt(2).firstTradingDayOfMonth()).isTrue();
+        assertThat(data.viewAt(2).niftyCloses()).containsExactly(100.0, 102.0);  // the missing day left out
+        assertThat(data.truncatedAt(2).viewAt(2).niftyCloses()).containsExactly(100.0, 102.0);
+    }
 }

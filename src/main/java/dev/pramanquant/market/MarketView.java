@@ -25,6 +25,22 @@ public final class MarketView {
         return data.calendar().day(today);
     }
 
+    /** The trading day before this one, or null on the first day. */
+    public LocalDate previousTradingDate() {
+        return today == 0 ? null : data.calendar().day(today - 1);
+    }
+
+    /** True on the first trading day of a calendar month. */
+    public boolean firstTradingDayOfMonth() {
+        LocalDate prev = previousTradingDate();
+        return prev == null || prev.getMonthValue() != date().getMonthValue();
+    }
+
+    /** Nifty 50 closes up to and including today (days without a close left out), oldest first. */
+    public double[] niftyCloses() {
+        return data.niftyUpTo(today);
+    }
+
     /** This month's tradable universe. */
     public Set<String> universe() {
         return data.universe(today);

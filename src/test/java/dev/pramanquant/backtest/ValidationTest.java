@@ -77,4 +77,25 @@ class ValidationTest {
         assertThat(Validation.verdict(List.of(pass, later))).isEqualTo("NOT YET");
         assertThat(Validation.verdict(List.of(pass, later, fail))).isEqualTo("REJECT");
     }
+
+    static Validation.OutOfSample oos(double net, java.util.Map<dev.pramanquant.regime.Regime, Validation.RegimeStats> m) {
+        int trades = m.values().stream().mapToInt(Validation.RegimeStats::trades).sum();
+        return new Validation.OutOfSample(trades, 1.5, 1.5, 5, 7, 1, 0.99, 10, null, 0.5, net, m);
+    }
+
+    @Test
+    void profitMustNotComeFromOneMarketConditionOnly() {
+        var up = dev.pramanquant.regime.Regime.UP_CALM;
+        var down = dev.pramanquant.regime.Regime.DOWN_VOLATILE;
+        var unknown = dev.pramanquant.regime.Regime.UNKNOWN;
+        // all the profit from rising markets, a loss elsewhere: fails
+        assertThat(Validation.regimeRow(oos(1000, java.util.Map.of(up, new Validation.RegimeStats(50, 3000, 2.0),
+                down, new Validation.RegimeStats(50, -2000, 0.5)))).status()).isEqualTo(Validation.Status.FAIL);
+        // profit in both: passes
+        assertThat(Validation.regimeRow(oos(5000, java.util.Map.of(up, new Validation.RegimeStats(50, 3000, 2.0),
+                down, new Validation.RegimeStats(50, 2000, 1.6)))).status()).isEqualTo(Validation.Status.PASS);
+        // most trades before the Nifty history is long enough: cannot tell
+        assertThat(Validation.regimeRow(oos(5000, java.util.Map.of(unknown, new Validation.RegimeStats(60, 3000, 2.0),
+                up, new Validation.RegimeStats(40, 2000, 1.6)))).status()).isEqualTo(Validation.Status.NOT_CHECKED);
+    }
 }

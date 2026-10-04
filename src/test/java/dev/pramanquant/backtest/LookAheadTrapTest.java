@@ -69,6 +69,17 @@ class LookAheadTrapTest {
     }
 
     @Test
+    void theMomentumAndPullbackRulesDoNotLookAhead() {
+        for (String family : List.of("momentum", "pullback")) {
+            MarketData data = EngineInvariantsTest.randomMarket(9);
+            var v = dev.pramanquant.strategy.StrategyCatalog.defaults(family);
+            LookAheadCheck.Result r = LookAheadCheck.run(data, d -> dev.pramanquant.strategy.StrategyCatalog.create(v),
+                    250, 80, 4);
+            assertThat(r.differences()).as(family).isEmpty();
+        }
+    }
+
+    @Test
     void theCutCopyHasNothingAfterTheDay() {
         MarketData data = EngineInvariantsTest.randomMarket(2);
         MarketData cut = data.truncatedAt(200);

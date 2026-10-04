@@ -108,7 +108,15 @@ public class MarketDataLoader {
                         + "{} dividends, {} demergers/schemes/delistings, {} renames",
                 calendar.size(), days.get(0), days.get(days.size() - 1), series.size(), universe.size(), splits.size(),
                 dividends.size(), events.size(), relevant.size());
-        return new MarketData(calendar, series, universe, splits, dividends, events, relevant);
+        double[] nifty = new double[calendar.size()];
+        java.util.Arrays.fill(nifty, Double.NaN);
+        indexCloses("Nifty 50").forEach((d, close) -> {
+            int i = calendar.indexOf(d);
+            if (i >= 0) {
+                nifty[i] = close.doubleValue();
+            }
+        });
+        return new MarketData(calendar, series, universe, splits, dividends, events, relevant, nifty);
     }
 
     /** Closing values of an NSE index (e.g. "Nifty 50") by date, for benchmarks. */

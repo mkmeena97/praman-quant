@@ -183,3 +183,21 @@ Any change to a plan, sizing, cost or fill rule that moves a number must update 
    fails, NOT YET while a check cannot be run (market regimes come in phase 3), PROMOTE only if all pass.
 The gate is applied to the top-500 liquidity universe (decided 2 Oct 2026), not the roadmap's original
 Midcap 150 + Smallcap 250.
+
+## Phase 3 start: market conditions, momentum and pullback (4 Oct 2026)
+
+- **Market condition** (`regime` module), from the Nifty 50 up to each day only: rising if the close is at or above
+  its 200-day average, else falling; volatile if the standard deviation of the last 20 daily log returns is above
+  its median over the previous 200 days, else calm. The median split keeps calm and volatile days about equally
+  common. Each test-year trade is labelled with the condition on its signal day.
+- **Gate row now checked:** after removing the trades of the most profitable condition, the rest must not lose
+  money. Not checked when most trades started before 221 days of Nifty history existed.
+- **Momentum** (roadmap baseline): on the first trading day of each month, the top 10 universe stocks by return
+  from 126 to 21 trading days ago, above their 200-day average; held up to 30 days. Grid: lookback 126/252 x
+  hold 20/30.
+- **Pullback in trend**: above the 200-day average, yesterday's 14-day RSI below 40, today's higher; held up to
+  10 days. RSI uses simple averages (Cutler), so it needs no long warm-up. Grid: RSI 30/40 x hold 5/10.
+- **Two-step judging** at small capital: a rule is first validated at Rs 5 lakh (charges do not decide the result),
+  then the survivors at Rs 50,000 (is it tradeable for us). At Rs 50,000 every rule stops trading once equity falls
+  to about Rs 39,000, because the charges-to-risk rule then refuses everything; final results there measure how
+  fast that floor is reached more than the rule itself.

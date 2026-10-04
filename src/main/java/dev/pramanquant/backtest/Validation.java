@@ -5,6 +5,8 @@ import dev.pramanquant.costs.CostModel;
 import dev.pramanquant.market.MarketData;
 import dev.pramanquant.money.Money;
 import dev.pramanquant.plan.Planner;
+import dev.pramanquant.regime.Regime;
+import dev.pramanquant.regime.RegimeClassifier;
 import dev.pramanquant.risk.Sizer;
 import dev.pramanquant.strategy.StrategyCatalog;
 import dev.pramanquant.strategy.StrategyCatalog.Variant;
@@ -12,6 +14,8 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.EnumMap;
+import java.util.Map;
 import java.util.List;
 import java.util.NavigableMap;
 import java.util.stream.DoubleStream;
@@ -48,10 +52,13 @@ public final class Validation {
     /** One walk-forward step: the variant chosen on the training years and its result on the test year. */
     public record Window(int testYear, Run chosen, Run test, List<Run> candidates) {}
 
+    /** Test-year trades that started in one market condition. */
+    public record RegimeStats(int trades, double net, Double profitFactor) {}
+
     /** Everything measured on the walk-forward test years together. */
     public record OutOfSample(int trades, Double profitFactor, Double trainingProfitFactor, int positiveYears,
             int years, double sharpe, double deflatedSharpe, int trials, Stats.MonteCarlo monteCarlo,
-            double niftySharpe, double net) {}
+            double niftySharpe, double net, Map<Regime, RegimeStats> byRegime) {}
 
     public enum Status { PASS, FAIL, NOT_CHECKED }
 
@@ -65,6 +72,7 @@ public final class Validation {
     private final Money capital;
     private final NavigableMap<LocalDate, BigDecimal> nifty;
     private final PromotionProperties gate;
+    private Regime[] regimes;
 
     public Validation(MarketData data, Planner planner, Sizer sizer, CostModel costs, EngineRules rules,
             Money capital, NavigableMap<LocalDate, BigDecimal> nifty, PromotionProperties gate) {
@@ -143,9 +151,28 @@ public final class Validation {
         double[] pnl = oosTrades.stream().mapToDouble(t -> t.netPnl().amount().doubleValue()).toArray();
         Stats.MonteCarlo mc = pnl.length == 0 ? null
                 : Stats.monteCarloDrawdown(pnl, capital.amount().doubleValue(), 1000, seed);
+        Map<Regime, List<Trade>> grouped = new EnumMap<>(Regime.class);
+        for (Trade t : oosTrades) {
+            grouped.computeIfAbsent(regimeOn(t.plan().signalDate()), k -> new ArrayList<>()).add(t);
+        }
+        Map<Regime, RegimeStats> byRegime = new EnumMap<>(Regime.class);
+        grouped.forEach((reg, ts) -> byRegime.put(reg, new RegimeStats(ts.size(),
+                ts.stream().mapToDouble(t -> t.netPnl().amount().doubleValue()).sum(), profitFactor(ts))));
         return new OutOfSample(oosTrades.size(), profitFactor(oosTrades), profitFactor(isTrades), positive,
                 windows.size(), Stats.annualisedSharpe(daily), dsr, trials, mc,
-                Stats.annualisedSharpe(concat(niftyReturns)), DoubleStream.of(pnl).sum());
+                Stats.annualisedSharpe(concat(niftyReturns)), DoubleStream.of(pnl).sum(), byRegime);
+    }
+
+    /** The market condition at the close of a trading day, from the Nifty history up to that day only. */
+    public Regime regimeOn(LocalDate date) {
+        if (regimes == null) {
+            regimes = new Regime[data.calendar().size()];
+            for (int c = 0; c < regimes.length; c++) {
+                regimes[c] = RegimeClassifier.classify(data.viewAt(c).niftyCloses());
+            }
+        }
+        int c = data.calendar().indexOf(date);
+        return c < 0 ? Regime.UNKNOWN : regimes[c];
     }
 
     /** The promotion gate, one row per roadmap criterion. */
@@ -195,9 +222,27 @@ public final class Validation {
         rows.add(new GateRow("Beats buying the Nifty 50, risk-adjusted", "Sharpe above the Nifty's",
                 String.format("%s vs Nifty %s", fmt(oos.sharpe()), fmt(oos.niftySharpe())),
                 status(oos.sharpe() > oos.niftySharpe())));
-        rows.add(new GateRow("No single market regime makes all the profit", "profit spread across regimes",
-                "regime classification comes in phase 3", Status.NOT_CHECKED));
+        rows.add(regimeRow(oos));
         return rows;
+    }
+
+    /**
+     * The profit must not depend on one kind of market: after removing the trades of the most profitable market
+     * condition, the rest must still not lose money. Not checked if most trades started before there was enough
+     * Nifty history to know the condition.
+     */
+    static GateRow regimeRow(OutOfSample oos) {
+        String name = "No single market condition makes all the profit";
+        String required = "profit without the best condition >= 0";
+        int unknown = oos.byRegime().getOrDefault(Regime.UNKNOWN, new RegimeStats(0, 0, null)).trades();
+        if (oos.trades() == 0 || unknown * 2 > oos.trades()) {
+            return new GateRow(name, required, "not enough market history for these trades", Status.NOT_CHECKED);
+        }
+        Map.Entry<Regime, RegimeStats> best = oos.byRegime().entrySet().stream()
+                .max(Comparator.comparingDouble(e -> e.getValue().net())).orElseThrow();
+        double without = oos.net() - Math.max(0, best.getValue().net());
+        return new GateRow(name, required, String.format("Rs %,.0f in total, Rs %,.0f without '%s'", oos.net(), without,
+                best.getKey().plain()), status(oos.net() > 0 && without >= 0));
     }
 
     /** REJECT if any check fails; NOT YET if some cannot be checked yet; PROMOTE only if all pass. */

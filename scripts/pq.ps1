@@ -11,6 +11,7 @@
   scripts\pq.bat -Backtest                         # run the backtest on the data already imported
   scripts\pq.bat -Backtest -Capital 100000 -From 2020-01-01
   scripts\pq.bat -Validate                         # full validation: look-ahead, walk-forward, stability, gate
+  scripts\pq.bat -Validate -Strategy momentum -Capital 500000   # rules: breakout, momentum, pullback
 
   Everything printed is also saved to logs\pq-latest.txt (replaced on every run). Attach that one file.
 #>

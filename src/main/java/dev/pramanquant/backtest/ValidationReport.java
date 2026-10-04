@@ -53,7 +53,12 @@ final class ValidationReport {
                 Validation.fmt(oos.profitFactor()), Validation.fmt(oos.sharpe()), Validation.fmt(oos.niftySharpe()),
                 Validation.fmt(oos.deflatedSharpe()), oos.trials()));
         out.add("");
-        out.add("6. Promotion gate (config/promotion.yaml)");
+        out.add("6. Test-year trades by market condition on the signal day (Nifty 50 trend and volatility)");
+        out.add(String.format("   %-30s %7s %12s %6s", "condition", "trades", "net (Rs)", "PF"));
+        oos.byRegime().forEach((reg, st) -> out.add(String.format("   %-30s %7d %,12.0f %6s", reg.plain(), st.trades(),
+                st.net(), Validation.fmt(st.profitFactor()))));
+        out.add("");
+        out.add("7. Promotion gate (config/promotion.yaml)");
         for (GateRow g : gate) {
             out.add(String.format("   %-13s %-56s required %-30s actual %s", "[" + g.status().name().replace('_', ' ')
                     + "]", g.check(), g.required(), g.actual()));

@@ -11,7 +11,7 @@ import dev.pramanquant.market.MarketDataLoader;
 import dev.pramanquant.money.Money;
 import dev.pramanquant.plan.TradePlanner;
 import dev.pramanquant.risk.PositionSizer;
-import dev.pramanquant.strategy.BreakoutStrategy;
+import dev.pramanquant.strategy.StrategyCatalog;
 import dev.pramanquant.strategy.Strategy;
 import java.io.IOException;
 import java.io.PrintWriter;
@@ -84,11 +84,8 @@ class BacktestJob implements ApplicationRunner {
 
     @Override
     public void run(ApplicationArguments args) throws IOException {
-        Strategy strategy = switch (strategyName) {
-            case BreakoutStrategy.NAME -> new BreakoutStrategy();
-            default -> throw new IllegalArgumentException("unknown strategy '" + strategyName + "'; known: "
-                    + BreakoutStrategy.NAME);
-        };
+        // "breakout-55d" or "momentum": the family's default variant
+        Strategy strategy = StrategyCatalog.create(StrategyCatalog.defaults(strategyName.split("-")[0]));
         MarketData data = loader.load();
         LocalDate lastDay = data.calendar().day(data.calendar().size() - 1);
         LocalDate end = to.isAfter(lastDay) ? lastDay : to;
