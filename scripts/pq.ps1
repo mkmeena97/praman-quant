@@ -16,6 +16,9 @@
 
   Everything printed is also saved to logs\pq-latest.txt (replaced on every run). Attach that one file.
 #>
+# CmdletBinding makes an unknown switch an error instead of being silently ignored
+# (an older copy of this script would otherwise run the default import when asked for -Reports).
+[CmdletBinding()]
 param(
     [string]$Dir = 'D:\Pramaan\bhav',
     [string]$PrDir = 'D:\Pramaan\pr',
@@ -97,6 +100,8 @@ function Run-App($name, $arguments) {
 Step '1. Java and database'
 if (-not (Use-Java25)) { Stop-Transcript | Out-Null; exit 1 }
 & mvn -v 2>&1 | Select-Object -First 3
+$codeLine = (& git log -1 --format='%h %cd %s' --date=short 2>$null)
+Write-Host "Code version: $codeLine"
 docker compose up -d --wait 2>&1 | ForEach-Object { "$_" } | Write-Host
 if ($LASTEXITCODE -ne 0) {
     Write-Host "Database did not start. Is Docker Desktop running?" -ForegroundColor Red
