@@ -12,6 +12,7 @@
   scripts\pq.bat -Backtest -Capital 100000 -From 2020-01-01
   scripts\pq.bat -Validate                         # full validation: look-ahead, walk-forward, stability, gate
   scripts\pq.bat -Validate -Strategy momentum -Capital 500000   # rules: breakout, momentum, pullback
+  scripts\pq.bat -Reports                          # print the saved reports of the last 3 validations again
 
   Everything printed is also saved to logs\pq-latest.txt (replaced on every run). Attach that one file.
 #>
@@ -26,6 +27,7 @@ param(
     [switch]$ReportOnly,
     [switch]$Backtest,
     [switch]$Validate,
+    [switch]$Reports,
     [string]$Strategy = 'breakout-55d',
     [string]$Capital = '50000'
 )
@@ -78,6 +80,11 @@ function Run-Sql($title, $sql) {
     $sql | docker compose exec -T postgres psql -U praman -d praman 2>&1 | ForEach-Object { "$_" } | Write-Host
 }
 
+function Run-SqlRaw($sql) {
+    # Unaligned, tuples only: multi-line text prints as written
+    $sql | docker compose exec -T postgres psql -U praman -d praman -At 2>&1 | ForEach-Object { "$_" } | Write-Host
+}
+
 function Run-App($name, $arguments) {
     $log = Join-Path (Get-Location) "logs\app-$name.txt"
     & mvn -B -ntp spring-boot:run "-Dspring-boot.run.arguments=$arguments --spring.main.web-application-type=none" 2>&1 |
@@ -94,6 +101,20 @@ docker compose up -d --wait 2>&1 | ForEach-Object { "$_" } | Write-Host
 if ($LASTEXITCODE -ne 0) {
     Write-Host "Database did not start. Is Docker Desktop running?" -ForegroundColor Red
     Stop-Transcript | Out-Null; exit 1
+}
+
+if ($Reports) {
+    # Every validation report is stored in the database, so nothing is lost when a later run replaces the log.
+    Step '2. Saved validation reports (newest last)'
+    Run-SqlRaw @'
+select '======== Validation ' || id || ' (' || family || ', ' || started_at::timestamp(0) || ', code ' || code_version
+       || '): ' || verdict || E'\n' || report
+from (select * from validation_run order by id desc limit 3) r order by id;
+'@
+    Step 'Done'
+    Write-Host "Full output saved to: $logFile"
+    Stop-Transcript | Out-Null
+    exit 0
 }
 
 if ($Validate) {
