@@ -14,7 +14,9 @@ create unique index on td (n);
 -- Promoter and promoter-group open-market purchases
 create temp table pb as
 select f.symbol, f.published_at, f.quantity, f.traded_to,
-       (select min(t.trade_date) from td t where t.trade_date + time '09:15' > f.published_at) as d0
+       (select min(t.trade_date) from td t
+        where t.trade_date >= f.published_at::date
+          and (t.trade_date > f.published_at::date or f.published_at::time < time '09:15')) as d0
 from filing_insider_trade f
 where f.person_category in ('Promoters', 'Promoter Group') and f.transaction = 'Buy'
   and f.mode ilike 'Market Purchase%' and f.quantity > 0 and f.published_at is not null;
@@ -26,12 +28,14 @@ select symbol, published_at::date as pday, sum(quantity) as q
 from filing_insider_trade
 where person_category in ('Promoters', 'Promoter Group') and transaction = 'Sell' and mode ilike 'Market Sale%'
 group by 1, 2;
+create index on ps (symbol, pday);
 
 -- One event per stock per entry day
 create temp table ev as
 select b.symbol, b.d0, sum(b.quantity) as q, min(b.published_at) as published_at, max(b.traded_to) as traded_to
 from pb b where b.d0 is not null group by 1, 2;
 
+create index on ev (symbol, d0);
 alter table ev add column n0 int, add column inter_se boolean, add column value_rs numeric, add column in_universe boolean;
 update ev set n0 = t.n from td t where t.trade_date = ev.d0;
 update ev set inter_se = exists (select 1 from ps where ps.symbol = ev.symbol
