@@ -86,6 +86,46 @@ public final class MarketData {
         return exitEventsBySymbol.getOrDefault(symbol, List.of());
     }
 
+    /**
+     * The market as it was known at the close of calendar day c: nothing dated later exists in the copy. Bars,
+     * universe lists, splits, dividends and renames after c are dropped; a demerger or delisting is kept only if
+     * it had been announced by c (its ex-date may be later, as it was then). Used to catch strategies that look
+     * ahead: their signals on day c must be the same on this copy as on the full data.
+     */
+    public MarketData truncatedAt(int c) {
+        if (c < 0 || c >= calendar.size()) {
+            throw new IllegalArgumentException("no such trading day: " + c);
+        }
+        Map<String, SymbolSeries> cut = new HashMap<>();
+        series.forEach((sym, s) -> {
+            if (s.lastBarUpTo(c) >= 0) {
+                cut.put(sym, s.truncatedAt(c));
+            }
+        });
+        Map<Integer, Set<String>> u = new HashMap<>(universeByStartDay.headMap(c, true));
+        List<Split> sp = new ArrayList<>();
+        splitsByDay.forEach((d, l) -> {
+            if (d <= c) {
+                sp.addAll(l);
+            }
+        });
+        List<Dividend> dv = new ArrayList<>();
+        dividendsByDay.forEach((d, l) -> {
+            if (d <= c) {
+                dv.addAll(l);
+            }
+        });
+        List<ExitEvent> ev = new ArrayList<>();
+        exitEventsBySymbol.values().forEach(l -> l.stream().filter(e -> e.knownDay() <= c).forEach(ev::add));
+        List<Rename> rn = new ArrayList<>();
+        renamesByDay.forEach((d, l) -> {
+            if (d <= c) {
+                rn.addAll(l);
+            }
+        });
+        return new MarketData(calendar.first(c + 1), cut, u, sp, dv, ev, rn);
+    }
+
     /** The point-in-time view at the close of calendar day c. */
     public MarketView viewAt(int c) {
         return new MarketView(this, c);

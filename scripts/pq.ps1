@@ -10,6 +10,7 @@
   scripts\pq.bat -ReportOnly                       # only print the database checks
   scripts\pq.bat -Backtest                         # run the backtest on the data already imported
   scripts\pq.bat -Backtest -Capital 100000 -From 2020-01-01
+  scripts\pq.bat -Validate                         # full validation: look-ahead, walk-forward, stability, gate
 
   Everything printed is also saved to logs\pq-latest.txt (replaced on every run). Attach that one file.
 #>
@@ -23,6 +24,7 @@ param(
     [switch]$SkipDownload,
     [switch]$ReportOnly,
     [switch]$Backtest,
+    [switch]$Validate,
     [string]$Strategy = 'breakout-55d',
     [string]$Capital = '50000'
 )
@@ -79,7 +81,7 @@ function Run-App($name, $arguments) {
     $log = Join-Path (Get-Location) "logs\app-$name.txt"
     & mvn -B -ntp spring-boot:run "-Dspring-boot.run.arguments=$arguments --spring.main.web-application-type=none" 2>&1 |
         Tee-Object -FilePath $log |
-        ForEach-Object { if ($_ -match 'Bhavcopy|Archive|CorpAction|Corporate|Index import|Adjusted|Universe|Market data|Backtest|WARN|ERROR|BUILD|Exception') { Write-Host $_ } }
+        ForEach-Object { if ($_ -match 'Bhavcopy|Archive|CorpAction|Corporate|Index import|Adjusted|Universe|Market data|Backtest|Validation|WARN|ERROR|BUILD|Exception') { Write-Host $_ } }
     return $log
 }
 
@@ -91,6 +93,27 @@ docker compose up -d --wait 2>&1 | ForEach-Object { "$_" } | Write-Host
 if ($LASTEXITCODE -ne 0) {
     Write-Host "Database did not start. Is Docker Desktop running?" -ForegroundColor Red
     Stop-Transcript | Out-Null; exit 1
+}
+
+if ($Validate) {
+    $vFrom = if ($PSBoundParameters.ContainsKey('From')) { $From } else { '2016-04-01' }
+    $vTo = if ($PSBoundParameters.ContainsKey('To')) { $To } else { '9999-12-31' }
+    $family = ($Strategy -split '-')[0]
+    Step "2. Validation of '$family', $vFrom to $vTo, capital Rs $Capital (several minutes)"
+    $commit = (& git rev-parse --short HEAD 2>$null)
+    if (-not $commit) { $commit = 'unknown' }
+    elseif (& git status --porcelain --untracked-files=no 2>$null) { $commit = "$commit+changes" }
+    $null = Run-App 'validate' "--praman.validate.run=$family --praman.validate.from=$vFrom --praman.validate.to=$vTo --praman.validate.capital=$Capital --praman.backtest.code-version=$commit"
+    Run-Sql 'Validations so far (newest first)' @'
+select id, started_at::timestamp(0) as started, family, code_version, verdict,
+       (select count(*) from strategy_variant v where v.validation_id = r.id) as backtests,
+       (select count(distinct variant) from strategy_variant v where v.family = r.family) as variants_tried_ever
+from validation_run r order by id desc limit 10;
+'@
+    Step 'Done'
+    Write-Host "Full output saved to: $logFile"
+    Stop-Transcript | Out-Null
+    exit 0
 }
 
 if ($Backtest) {

@@ -14,7 +14,7 @@ public class BatchFailures {
 
     private final List<String> failures = Collections.synchronizedList(new ArrayList<>());
 
-    void add(String job, List<String> jobFailures) {
+    public void add(String job, List<String> jobFailures) {
         jobFailures.forEach(f -> failures.add(job + ": " + f));
     }
 

@@ -91,6 +91,20 @@ public final class SymbolSeries {
         return value[bar];
     }
 
+    /**
+     * This series as it was known at the close of calendar day c: bars after c removed. The factors are kept as
+     * they are, so every point-in-time price is computed with exactly the same arithmetic as on the full data
+     * (History only ever uses the ratio of two factors, and no public method exposes a factor itself).
+     */
+    SymbolSeries truncatedAt(int c) {
+        int last = lastBarUpTo(c);
+        Builder b = builder(symbol, c + 1);
+        for (int i = 0; i <= last; i++) {
+            b.bar(cal[i], open[i], high[i], low[i], close[i], qty[i], value[i], factor[i]);
+        }
+        return b.build();
+    }
+
     public static Builder builder(String symbol, int calendarSize) {
         return new Builder(symbol, calendarSize);
     }

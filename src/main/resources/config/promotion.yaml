@@ -1,0 +1,13 @@
+# Promotion gate (roadmap: "Backtesting and validation"). A strategy moves to paper trading only if all of these
+# hold out-of-sample (walk-forward test years), after costs. Any edit needs a version bump.
+praman:
+  promotion:
+    version: 1
+    min-trades: 200                  # across all walk-forward test years
+    min-profit-factor: 1.3           # gross wins / gross losses
+    min-share-of-positive-years: 0.7 # test years with a positive result after costs
+    max-monte-carlo-drawdown-pct: 15 # 95th percentile worst fall, trades reshuffled 1,000 times
+    min-sharpe: 0.8                  # annualised, daily returns
+    min-deflated-sharpe: 0.95        # probability the Sharpe is real after counting every variant tried
+    min-oos-to-is-profit-factor: 0.7 # test-year profit factor / training-year profit factor
+    max-stability-sharpe-drop: 0.5   # with any setting moved 20%, the Sharpe may fall by at most half

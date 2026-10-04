@@ -164,3 +164,22 @@ and engine with nothing stubbed, and must match to the paisa. The numbers were f
 reference calculation that shares no code with the engine; engine, sheet and reference agree on all five.
 Case 3 shows why the gap limit exists: a gap through the stop lost Rs 409.33, more than the Rs 375 per-trade limit.
 Any change to a plan, sizing, cost or fill rule that moves a number must update both the sheet and the test.
+
+## Validation: guarding against fooling ourselves (4 Oct 2026)
+
+`pq.bat -Validate` judges a strategy family; nothing is promoted to paper trading without it.
+1. **Look-ahead trap.** On sampled days each variant is built twice, from the full data and from a copy that
+   ends that day (`MarketData.truncatedAt`); the signals must be identical. A strategy built from the data it may
+   use cannot keep a private route to the future. If any day differs, the run is REFUSED and no result is shown.
+   `LookAheadTrapTest` proves a strategy that reads tomorrow's close is caught. (Phase 2 exit gate.)
+2. **Walk-forward.** For each year from 2020: every grid variant runs on the 4 years before; the one with the
+   best Sharpe is then run on that year alone, with fresh capital. Only test years count for the gate.
+3. **Variant log and deflated Sharpe.** Every backtest of every variant is stored in `strategy_variant` and never
+   pruned. The deflated Sharpe ratio (Bailey and Lopez de Prado) discounts the test-year Sharpe for the number
+   of distinct variants ever tried and the spread of their Sharpe ratios.
+4. **Stability.** Each setting moved 20% down and up, one at a time; the Sharpe may fall by at most half.
+5. **Monte Carlo.** Trade order reshuffled 1,000 times (fixed seed); the 95th percentile worst fall is used.
+6. **Promotion gate** (`config/promotion.yaml`, versioned): the roadmap's table. Verdict REJECT if any check
+   fails, NOT YET while a check cannot be run (market regimes come in phase 3), PROMOTE only if all pass.
+The gate is applied to the top-500 liquidity universe (decided 2 Oct 2026), not the roadmap's original
+Midcap 150 + Smallcap 250.

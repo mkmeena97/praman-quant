@@ -14,13 +14,15 @@ import org.springframework.stereotype.Component;
 @Component
 /** Runs before any batch job (order 100), so a job can never start on changed, un-versioned config. */
 @Order(0)
-@EnableConfigurationProperties({RiskProperties.class, CostProperties.class, UniverseProperties.class, PlanProperties.class})
+@EnableConfigurationProperties({RiskProperties.class, CostProperties.class, UniverseProperties.class, PlanProperties.class,
+        PromotionProperties.class})
 public class ConfigVersionGuard implements ApplicationRunner {
 
     static final String RISK_FILE = "config/risk.yaml";
     static final String COSTS_FILE = "config/costs.yaml";
     static final String UNIVERSE_FILE = "config/universe.yaml";
     static final String PLANS_FILE = "config/plans.yaml";
+    static final String PROMOTION_FILE = "config/promotion.yaml";
 
     private final JdbcClient jdbc;
     private final ConfigHasher hasher;
@@ -28,15 +30,17 @@ public class ConfigVersionGuard implements ApplicationRunner {
     private final CostProperties costs;
     private final UniverseProperties universe;
     private final PlanProperties plans;
+    private final PromotionProperties promotion;
 
     ConfigVersionGuard(JdbcClient jdbc, ConfigHasher hasher, RiskProperties risk, CostProperties costs,
-            UniverseProperties universe, PlanProperties plans) {
+            UniverseProperties universe, PlanProperties plans, PromotionProperties promotion) {
         this.jdbc = jdbc;
         this.hasher = hasher;
         this.risk = risk;
         this.costs = costs;
         this.universe = universe;
         this.plans = plans;
+        this.promotion = promotion;
     }
 
     @Override
@@ -45,6 +49,7 @@ public class ConfigVersionGuard implements ApplicationRunner {
         check("costs", costs.version(), hasher.sha256(COSTS_FILE));
         check("universe", universe.version(), hasher.sha256(UNIVERSE_FILE));
         check("plans", plans.version(), hasher.sha256(PLANS_FILE));
+        check("promotion", promotion.version(), hasher.sha256(PROMOTION_FILE));
     }
 
     /** Insert the version if new; if it exists, its stored hash must match. */

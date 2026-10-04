@@ -18,6 +18,11 @@ public final class TradingCalendar {
         }
     }
 
+    /** The first n trading days. */
+    TradingCalendar first(int n) {
+        return new TradingCalendar(java.util.Arrays.asList(Arrays.copyOf(days, n)));
+    }
+
     public int size() {
         return days.length;
     }
