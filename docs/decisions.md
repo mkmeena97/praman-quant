@@ -214,3 +214,24 @@ Midcap 150 + Smallcap 250.
   rates. Upstox stays the default because it is the account in use. The broker is part of a run's inputs hash, so
   an Upstox run and a Zerodha run are never compared as "the same inputs". Running another broker is not a new
   strategy variant: it does not raise the trial count of the deflated Sharpe.
+
+## NSE company filings collector (4 Oct 2026)
+
+- **What:** three NSE lists, from 2016: every company announcement (subject line, category, PDF link), insider and
+  promoter trades disclosed under the SEBI insider-trading rules (who, buy or sell, how, quantity, value), and
+  quarterly results filings (company, quarter, publication time, XBRL file). They feed the two event rules
+  (results surprise, promoter buying), the negative-news risk filter and, later, news features. Overdue: the
+  roadmap asked for a daily collector from phase 1, and news history that was never collected cannot be tested.
+- **Stored as sent.** Each answer is saved as a JSON file (announcements one day per file, the others one week, on
+  fixed chunk boundaries from 2016-01-01) and loaded unchanged as jsonb; PostgreSQL parses it. Fields are read
+  through views (`filing_announcement`, `filing_insider_trade`, `filing_result`) that try the field names NSE is
+  known to use. NSE's field names are not documented, so a wrong guess is fixed in a view, never by downloading
+  again. The report lists every field name NSE actually sent.
+- **Times:** NSE's several date formats are each recognised by pattern; anything else is null, never guessed.
+  `pq_first_open_after(t)` gives the first trading day whose 9:15 open comes after a publication: the earliest
+  session anyone could act on it. Event rules must use that, not the filing date.
+- **Fails closed:** an answer that is not JSON (NSE sends an HTML page when it distrusts the session) or has no
+  list in it is refused, never stored as a day without filings. The last three days are fetched again on every
+  run, because late filings can still appear; a changed file replaces its earlier rows.
+- **Cut-off check:** the report shows the largest file per kind and how many files share that size, to catch NSE
+  silently capping a list.

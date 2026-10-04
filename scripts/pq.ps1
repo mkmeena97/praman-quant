@@ -14,6 +14,8 @@
   scripts\pq.bat -Validate -Strategy momentum -Capital 500000   # rules: breakout, momentum, pullback
   scripts\pq.bat -Validate -Strategy momentum -Broker zerodha  # same, with another broker's charges (config/costs.yaml)
   scripts\pq.bat -Reports                          # print the saved reports of the last 3 validations again
+  scripts\pq.bat -Filings                          # NSE filings (announcements, insider trades, results) for the test range
+  scripts\pq.bat -Filings -Full                    # the same from 2016 (a few hours the first time, resumable)
 
   Everything printed is also saved to logs\pq-latest.txt (replaced on every run). Attach that one file.
 #>
@@ -24,6 +26,7 @@ param(
     [string]$Dir = 'D:\Pramaan\bhav',
     [string]$PrDir = 'D:\Pramaan\pr',
     [string]$IndexDir = 'D:\Pramaan\index',
+    [string]$FilingsDir = 'D:\Pramaan\filings',
     [string]$From = '2024-06-03',
     [string]$To = '2024-07-19',
     [switch]$Full,
@@ -32,6 +35,7 @@ param(
     [switch]$Backtest,
     [switch]$Validate,
     [switch]$Reports,
+    [switch]$Filings,
     [string]$Strategy = 'breakout-55d',
     [string]$Capital = '50000',
     [string]$Broker = ''
@@ -47,6 +51,7 @@ $logFile = Join-Path (Get-Location) 'logs\pq-latest.txt'
 Start-Transcript -Path $logFile -Force | Out-Null
 
 if ($Full) { $From = '2016-01-01'; $To = (Get-Date -Format 'yyyy-MM-dd') }
+New-Item -ItemType Directory -Force -Path $FilingsDir | Out-Null
 New-Item -ItemType Directory -Force -Path $Dir | Out-Null
 New-Item -ItemType Directory -Force -Path $PrDir | Out-Null
 New-Item -ItemType Directory -Force -Path $IndexDir | Out-Null
@@ -94,7 +99,7 @@ function Run-App($name, $arguments) {
     $log = Join-Path (Get-Location) "logs\app-$name.txt"
     & mvn -B -ntp spring-boot:run "-Dspring-boot.run.arguments=$arguments --spring.main.web-application-type=none" 2>&1 |
         Tee-Object -FilePath $log |
-        ForEach-Object { if ($_ -match 'Bhavcopy|Archive|CorpAction|Corporate|Index import|Adjusted|Universe|Market data|Backtest|Validation|WARN|ERROR|BUILD|Exception') { Write-Host $_ } }
+        ForEach-Object { if ($_ -match 'Filings|Bhavcopy|Archive|CorpAction|Corporate|Index import|Adjusted|Universe|Market data|Backtest|Validation|WARN|ERROR|BUILD|Exception') { Write-Host $_ } }
     return $log
 }
 
@@ -166,6 +171,73 @@ from backtest_run order by id desc limit 10;
 '@
     Write-Host ""
     Write-Host "Trades: logs\backtest-trades.csv   Daily equity: logs\backtest-equity.csv (open them in Excel)"
+    Step 'Done'
+    Write-Host "Full output saved to: $logFile"
+    Stop-Transcript | Out-Null
+    exit 0
+}
+
+if ($Filings) {
+    $fArg = $FilingsDir.Replace('\', '/')
+    Step "2. NSE filings (announcements, insider trades, results filings), $From to $To"
+    Write-Host "Saved in $FilingsDir, one folder per kind. Announcements are fetched one day at a time, the others a week at a time."
+    $null = Run-App 'filings' "--praman.filings.download-dir=$fArg --praman.filings.import-dir=$fArg --praman.filings.from=$From --praman.filings.to=$To"
+
+    Step '3. Filings report'
+    Run-Sql 'Files and rows per kind and year' @'
+select kind, extract(year from date_from)::int as year, count(*) as files, sum(row_count) as rows,
+       sum(case when row_count = 0 then 1 else 0 end) as empty_files
+from filing_file group by 1, 2 order by 1, 2;
+'@
+    Run-Sql 'Largest files per kind (if many files have exactly the same, round number of rows, NSE is cutting the list off)' @'
+select kind, max(row_count) as most_rows_in_one_file,
+       (select count(*) from filing_file f2 where f2.kind = f.kind
+          and f2.row_count = (select max(row_count) from filing_file f3 where f3.kind = f.kind)) as files_with_that_many
+from filing_file f group by kind order by kind;
+'@
+    Run-Sql 'Field names NSE sends, and in how many rows (the views read the names marked in the code)' @'
+select r.kind, k as field, count(*) as rows_having_it
+from filing_raw r, jsonb_object_keys(r.doc) k
+group by 1, 2 order by 1, 3 desc, 2;
+'@
+    Run-Sql 'Did the views read the fields? (share of rows with a symbol and a publication time; both should be near 100%)' @'
+select 'announcements' as kind, count(*) as rows, round(100.0 * count(symbol) / greatest(count(*), 1), 1) as pct_symbol,
+       round(100.0 * count(published_at) / greatest(count(*), 1), 1) as pct_time, min(published_at) as first, max(published_at) as last
+from filing_announcement
+union all
+select 'insider', count(*), round(100.0 * count(symbol) / greatest(count(*), 1), 1),
+       round(100.0 * count(published_at) / greatest(count(*), 1), 1), min(published_at), max(published_at)
+from filing_insider_trade
+union all
+select 'results', count(*), round(100.0 * count(symbol) / greatest(count(*), 1), 1),
+       round(100.0 * count(published_at) / greatest(count(*), 1), 1), min(published_at), max(published_at)
+from filing_result;
+'@
+    Run-Sql 'Announcement categories (top 25)' @'
+select category, count(*) as times from filing_announcement group by 1 order by 2 desc limit 25;
+'@
+    Run-Sql 'Latest 5 announcements' @'
+select published_at, symbol, category, left(subject, 90) as subject from filing_announcement
+order by published_at desc nulls last limit 5;
+'@
+    Run-Sql 'Insider trades by who and how (top 15)' @'
+select person_category, transaction, mode, count(*) as trades, round(sum(value_rs) / 1e7, 1) as value_crore
+from filing_insider_trade group by 1, 2, 3 order by 4 desc limit 15;
+'@
+    Run-Sql 'Latest 5 insider trades' @'
+select published_at, symbol, person_category, transaction, mode, quantity, value_rs, traded_to,
+       pq_first_open_after(published_at) as first_open_after
+from filing_insider_trade order by published_at desc nulls last limit 5;
+'@
+    Run-Sql 'Results filings: by quarter, and how many came out after the market closed' @'
+select period_to as quarter_end, count(*) as filings, count(distinct symbol) as companies,
+       sum(case when published_at::time >= time '15:30' or published_at::time < time '09:15' then 1 else 0 end) as outside_market_hours
+from filing_result group by 1 order by 1 desc limit 12;
+'@
+    Run-Sql 'Latest 5 results filings' @'
+select published_at, symbol, period_from, period_to, consolidated, audited, left(xbrl, 70) as xbrl
+from filing_result order by published_at desc nulls last limit 5;
+'@
     Step 'Done'
     Write-Host "Full output saved to: $logFile"
     Stop-Transcript | Out-Null
