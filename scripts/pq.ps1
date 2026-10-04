@@ -16,7 +16,7 @@
   scripts\pq.bat -Reports                          # print the saved reports of the last 3 validations again
   scripts\pq.bat -Filings                          # NSE filings (announcements, insider trades, results) for the test range
   scripts\pq.bat -Filings -Full                    # the same from 2016 (a few hours the first time, resumable)
-  scripts\pq.bat -EventStudy                       # what prices did after promoters bought shares, and gaps in NSE's lists
+  scripts\pq.bat -EventStudy                       # event studies (promoter buying, results surprise) and gaps in NSE's lists
 
   Everything printed is also saved to logs\pq-latest.txt (replaced on every run). Attach that one file.
 #>
@@ -185,6 +185,8 @@ if ($EventStudy) {
     Get-Content -Raw 'scripts\sql\filings-gaps.sql' | docker compose exec -T postgres psql -U praman -d praman 2>&1 | ForEach-Object { "$_" } | Write-Host
     Step '3. Event study: promoters buying shares in the open market (takes a few minutes)'
     Get-Content -Raw 'scripts\sql\event-promoter-buying.sql' | docker compose exec -T postgres psql -U praman -d praman 2>&1 | ForEach-Object { "$_" } | Write-Host
+    Step '4. Event study: drift after a surprising quarterly result (takes a few minutes)'
+    Get-Content -Raw 'scripts\sql\event-results-surprise.sql' | docker compose exec -T postgres psql -U praman -d praman 2>&1 | ForEach-Object { "$_" } | Write-Host
     Step 'Done'
     Write-Host "Full output saved to: $logFile"
     Stop-Transcript | Out-Null

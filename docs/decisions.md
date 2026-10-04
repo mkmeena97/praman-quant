@@ -273,3 +273,12 @@ Midcap 150 + Smallcap 250.
   it can combine with other signals. Results timing for 2025-26 comes from announcements ("Outcome of Board
   Meeting", "Financial Result Updates", "Integrated Filing- Financial"); insider trades end in April 2026 until
   NSE's new list address is found.
+
+## Event study: drift after a results surprise (5 Oct 2026)
+
+Design fixed before running (`scripts/sql/event-results-surprise.sql`): one event per company per quarter (the
+first results publication, nothing else from that company in the 45 days before); surprise = the move from the
+last close before publication to the close of the second session anyone could act in, minus the average top-500
+stock; fixed buckets (below -5%, -5 to -2, -2 to +2, +2 to +5, above +5%); drift = buy at the third session's open,
+hold 5, 20 or 60 sessions, against the average top-500 stock. Top-500 universe of the month only; before costs.
+Only buying is possible with delivery trades, so the positive buckets are what could become a rule.
