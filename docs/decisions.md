@@ -241,3 +241,23 @@ Midcap 150 + Smallcap 250.
   full download fetches insider trades and results first (the event rules need them) and announcements last
   (about 4 hours, about 1.2 GB). Open point: about a sixth of insider rows have person category "-"; to be
   understood before the promoter-buying rule relies on that column.
+
+## Full filings history, and the first event study (4 Oct 2026)
+
+- **Downloaded 2016-01-01 to 2026-10-04:** 1,315,665 announcements, 337,373 insider trades, 108,998 results
+  filings; every row has a symbol and a publication time; no list looks capped (largest files 2,194 / 3,455 /
+  1,691 rows, each size unique).
+- **Two gaps.** (1) Results filings thin out from early 2025 (3,958 rows in 2025, 28 in 2026, against 14,329 in
+  2024): SEBI's integrated filing (financials) replaced the separate results filing for quarters from December
+  2024, and NSE lists those elsewhere. (2) Insider trades stop after 2 May 2026. Insider rows also fall from about
+  58,000 a year (2018) to about 13,500 (2025), consistent with SEBI's move from company filings to system-driven
+  disclosures by the depositories (physical Reg. 7(2) filings optional from April 2021). The new NSE addresses
+  are to be found from the browser's network panel on the NSE pages; until then results timing can come from the
+  announcements ("Financial Result Updates", "Outcome of Board Meeting"), which are complete to today.
+- **Data cautions seen:** NSE's value field has typing errors (promoter sales adding up to Rs 61 lakh crore), so
+  the event study values purchases from our own prices (quantity x previous close). Same-day buys by promoters
+  matched by sales of the promoter group are transfers inside the family and are excluded.
+- **Event study, promoter open-market purchases** (`scripts/sql/event-promoter-buying.sql`, `pq.bat -EventStudy`):
+  entry at the first 9:15 open after publication; moves over 5, 20 and 60 trading days against the Nifty 50 and
+  against the average top-500 stock over the same days; split by purchase size, by disclosure delay and by year.
+  Only measures; any rule built on it goes through the full validation and its variant log.
