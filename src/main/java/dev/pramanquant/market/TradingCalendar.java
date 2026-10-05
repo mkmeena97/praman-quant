@@ -48,4 +48,21 @@ public final class TradingCalendar {
         int i = Arrays.binarySearch(days, date);
         return i >= 0 ? i : -i - 2;
     }
+
+    /** Market open and close, India time. */
+    static final java.time.LocalTime OPEN = java.time.LocalTime.of(9, 15);
+    static final java.time.LocalTime CLOSE = java.time.LocalTime.of(15, 30);
+
+    /**
+     * Index of the first trading day whose 9:15 open comes after the moment (India time): the first session anyone
+     * could act in. Equals size() if there is none yet.
+     */
+    public int firstOpenAfter(java.time.LocalDateTime t) {
+        return ceilingIndex(t.toLocalTime().isBefore(OPEN) ? t.toLocalDate() : t.toLocalDate().plusDays(1));
+    }
+
+    /** Index of the last trading day whose 15:30 close came at or before the moment (India time), or -1. */
+    public int lastCloseBefore(java.time.LocalDateTime t) {
+        return floorIndex(t.toLocalTime().isBefore(CLOSE) ? t.toLocalDate().minusDays(1) : t.toLocalDate());
+    }
 }

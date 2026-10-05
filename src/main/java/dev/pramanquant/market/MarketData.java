@@ -33,6 +33,21 @@ public final class MarketData {
     /** The same shares trading under a new symbol from {@code day}. */
     public record Rename(String from, String to, int day) {}
 
+    /**
+     * A company's quarterly results became public. {@code firstSession}: the first trading day whose 9:15 open came
+     * after the publication (the earliest anyone could act); {@code lastCloseBefore}: the last trading day whose
+     * close came before it. The event exists in the data only from {@code firstSession} on.
+     */
+    public record ResultsEvent(String symbol, int firstSession, int lastCloseBefore) {
+
+        public ResultsEvent {
+            if (lastCloseBefore >= firstSession || lastCloseBefore < 0) {
+                throw new IllegalArgumentException("results event for " + symbol + ": last close before ("
+                        + lastCloseBefore + ") must be before the first session (" + firstSession + ")");
+            }
+        }
+    }
+
     private final TradingCalendar calendar;
     private final Map<String, SymbolSeries> series;
     private final NavigableMap<Integer, Set<String>> universeByStartDay;
@@ -40,6 +55,7 @@ public final class MarketData {
     private final Map<Integer, List<Dividend>> dividendsByDay = new HashMap<>();
     private final Map<String, List<ExitEvent>> exitEventsBySymbol = new HashMap<>();
     private final Map<Integer, List<Rename>> renamesByDay = new HashMap<>();
+    private final Map<Integer, List<ResultsEvent>> resultsByFirstSession = new HashMap<>();
     /** Nifty 50 close on each calendar day, NaN where there is none. */
     private final double[] nifty;
 
@@ -53,6 +69,13 @@ public final class MarketData {
     public MarketData(TradingCalendar calendar, Map<String, SymbolSeries> series,
             Map<Integer, ? extends Set<String>> universeByStartDay, List<Split> splits, List<Dividend> dividends,
             List<ExitEvent> exitEvents, List<Rename> renames, double[] nifty) {
+        this(calendar, series, universeByStartDay, splits, dividends, exitEvents, renames, nifty, List.of());
+    }
+
+    /** @param results quarterly results publications, mapped to trading days */
+    public MarketData(TradingCalendar calendar, Map<String, SymbolSeries> series,
+            Map<Integer, ? extends Set<String>> universeByStartDay, List<Split> splits, List<Dividend> dividends,
+            List<ExitEvent> exitEvents, List<Rename> renames, double[] nifty, List<ResultsEvent> results) {
         this.nifty = nanArray(calendar.size());
         if (nifty != null) {
             System.arraycopy(nifty, 0, this.nifty, 0, Math.min(nifty.length, calendar.size()));
@@ -66,6 +89,32 @@ public final class MarketData {
         dividends.forEach(d -> dividendsByDay.computeIfAbsent(d.exDay(), k -> new ArrayList<>()).add(d));
         exitEvents.forEach(e -> exitEventsBySymbol.computeIfAbsent(e.symbol(), k -> new ArrayList<>()).add(e));
         renames.forEach(r -> renamesByDay.computeIfAbsent(r.day(), k -> new ArrayList<>()).add(r));
+        results.forEach(r -> resultsByFirstSession.computeIfAbsent(r.firstSession(), k -> new ArrayList<>()).add(r));
+    }
+
+    /** A copy with these results events added (used by the loader and by tests). */
+    public MarketData withResultsEvents(List<ResultsEvent> results) {
+        List<ResultsEvent> all = new ArrayList<>(results);
+        resultsByFirstSession.values().forEach(all::addAll);
+        return new MarketData(calendar, series, universeByStartDay, flat(splitsByDay), flat(dividendsByDay),
+                flatSymbols(exitEventsBySymbol), flat(renamesByDay), nifty, all);
+    }
+
+    private static <T> List<T> flat(Map<Integer, List<T>> m) {
+        List<T> out = new ArrayList<>();
+        new TreeMap<>(m).values().forEach(out::addAll);
+        return out;
+    }
+
+    private static <T> List<T> flatSymbols(Map<String, List<T>> m) {
+        List<T> out = new ArrayList<>();
+        new TreeMap<>(m).values().forEach(out::addAll);
+        return out;
+    }
+
+    /** Results events whose first tradable session is calendar day c. */
+    public List<ResultsEvent> resultsWithFirstSession(int c) {
+        return resultsByFirstSession.getOrDefault(c, List.of());
     }
 
     public TradingCalendar calendar() {
@@ -136,7 +185,14 @@ public final class MarketData {
                 rn.addAll(l);
             }
         });
-        return new MarketData(calendar.first(c + 1), cut, u, sp, dv, ev, rn, java.util.Arrays.copyOf(nifty, c + 1));
+        List<ResultsEvent> rs = new ArrayList<>();
+        resultsByFirstSession.forEach((d, l) -> {
+            if (d <= c) {
+                rs.addAll(l);
+            }
+        });
+        return new MarketData(calendar.first(c + 1), cut, u, sp, dv, ev, rn, java.util.Arrays.copyOf(nifty, c + 1),
+                rs);
     }
 
     /** Nifty 50 closes from day 0 to day c inclusive, days without a close left out. */

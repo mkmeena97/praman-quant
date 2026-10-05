@@ -40,7 +40,8 @@ public final class StrategyCatalog {
     private StrategyCatalog() {}
 
     public static Set<String> families() {
-        return Set.of(BreakoutStrategy.FAMILY, MomentumStrategy.FAMILY, PullbackStrategy.FAMILY);
+        return Set.of(BreakoutStrategy.FAMILY, MomentumStrategy.FAMILY, PullbackStrategy.FAMILY,
+                ResultsSurpriseStrategy.FAMILY);
     }
 
     public static Variant defaults(String family) {
@@ -51,6 +52,8 @@ public final class StrategyCatalog {
             case MomentumStrategy.FAMILY -> sorted(family, Map.of("lookback", 126.0, "skip", 21.0, "sma", 200.0,
                     "top", 10.0, "hold", 30.0));
             case PullbackStrategy.FAMILY -> sorted(family, Map.of("sma", 200.0, "rsi", 40.0, "hold", 10.0));
+            // Roadmap: results surprise holds 30 trading days, fixed before any test; 5% is the event study's bucket
+            case ResultsSurpriseStrategy.FAMILY -> sorted(family, Map.of("surprise", 5.0, "hold", 30.0));
             default -> throw new IllegalArgumentException("unknown strategy family '" + family + "'; known: "
                     + families());
         };
@@ -69,6 +72,7 @@ public final class StrategyCatalog {
             case MomentumStrategy.FAMILY -> new MomentumStrategy(i(v, "lookback"), i(v, "skip"), i(v, "sma"), i(v, "top"),
                     i(v, "hold"));
             case PullbackStrategy.FAMILY -> new PullbackStrategy(i(v, "sma"), v.params().get("rsi"), i(v, "hold"));
+            case ResultsSurpriseStrategy.FAMILY -> new ResultsSurpriseStrategy(v.params().get("surprise"), i(v, "hold"));
             default -> throw new IllegalArgumentException("unknown strategy family '" + v.family() + "'");
         };
     }
@@ -103,6 +107,13 @@ public final class StrategyCatalog {
                 for (double rsi : new double[] {30, 40}) {
                     for (double hold : new double[] {5, 10}) {
                         out.add(d.with("rsi", rsi).with("hold", hold));
+                    }
+                }
+            }
+            case ResultsSurpriseStrategy.FAMILY -> {
+                for (double surprise : new double[] {5, 8}) {
+                    for (double hold : new double[] {30, 60}) {
+                        out.add(d.with("surprise", surprise).with("hold", hold));
                     }
                 }
             }

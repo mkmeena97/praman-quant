@@ -282,3 +282,26 @@ last close before publication to the close of the second session anyone could ac
 stock; fixed buckets (below -5%, -5 to -2, -2 to +2, +2 to +5, above +5%); drift = buy at the third session's open,
 hold 5, 20 or 60 sessions, against the average top-500 stock. Top-500 universe of the month only; before costs.
 Only buying is possible with delivery trades, so the positive buckets are what could become a rule.
+- **Result (18,541 results events in the top-500 universe, 2016 to 2026):** the drift after the reaction lines up
+  with the size of the surprise in every horizon. Over 60 trading days, against the average top-500 stock:
+  fell more than 5%: -2.13% (median -3.90%, 39% beat the average); fell 2-5%: -0.90%; within 2%: +0.17%; rose
+  2-5%: +0.85%; rose more than 5%: +2.24% (median -0.23%, 49% beat it). Over 20 days the "rose more than 5%" group
+  averaged +1.25% (about six standard errors), positive in all 11 years; the "fell more than 5%" group was
+  negative in 10 of 11 years. Medians are below zero in every group because a few big winners lift the average
+  stock; against the no-surprise group's median (-0.81% at 20 days), the big positive surprises are about +1.1
+  points better and the big negative ones about 1.3 points worse. Results seasons cluster many events on the
+  same days, so the standard errors are somewhat too small.
+- **Decision:** the effect is consistent and ordered the way the theory says, and on the buy side it is about
+  1.5 to 2 times one round trip of costs. It goes forward as a rule into the full validation (walk-forward, costs,
+  stability, the promotion gate). The falling side cannot be traded with delivery, but "fell more than 5% on
+  results" is a candidate warning for every other rule (avoid buying for the next weeks).
+
+## Results-surprise rule (5 Oct 2026)
+
+`ResultsSurpriseStrategy`, family `results`: at the close of the second session after a results publication,
+signal stocks that beat the universe average since the last close before the news by more than `surprise`
+percent; buy at the next open (the plan module sets entry range, stop and target as for every rule); held up to
+`hold` trading days; biggest surprise first. Base variant fixed before any backtest: surprise 5 (the event study's
+bucket), hold 30 (the roadmap's time limit for this rule). Walk-forward grid: surprise 5/8 x hold 30/60; every
+variant counts as a trial. Results events enter the market data from their first tradable session only, so the
+look-ahead check covers them.

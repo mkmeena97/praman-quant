@@ -99,4 +99,29 @@ class LookAheadTrapTest {
         assertThat(b.close(b.last())).isEqualTo(a.close(a.last()));
         assertThat(b.atr(14)).isEqualTo(a.atr(14));
     }
+
+    @Test
+    void theResultsSurpriseRuleDoesNotLookAhead() {
+        MarketData base = EngineInvariantsTest.randomMarket(11);
+        java.util.Random rnd = new java.util.Random(11);
+        List<MarketData.ResultsEvent> events = new ArrayList<>();
+        for (int s = 0; s < 60; s++) {
+            for (int q = 0; q < 6; q++) {
+                int first = 100 + q * 90 + rnd.nextInt(60);
+                events.add(new MarketData.ResultsEvent("S" + s, first, first - 1 - rnd.nextInt(2)));
+            }
+        }
+        MarketData data = base.withResultsEvents(events);
+        var v = dev.pramanquant.strategy.StrategyCatalog.defaults("results");
+        // A low threshold so that many days have signals to compare
+        var loose = v.with("surprise", 0.5);
+        int withSignals = 0;
+        for (int d = 100; d < 650; d++) {
+            withSignals += dev.pramanquant.strategy.StrategyCatalog.create(loose).signals(data.viewAt(d)).isEmpty() ? 0 : 1;
+        }
+        assertThat(withSignals).isGreaterThan(20);
+        LookAheadCheck.Result r = LookAheadCheck.run(data, d -> dev.pramanquant.strategy.StrategyCatalog.create(loose),
+                100, 120, 5);
+        assertThat(r.differences()).isEmpty();
+    }
 }

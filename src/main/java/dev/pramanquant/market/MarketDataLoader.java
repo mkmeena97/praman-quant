@@ -28,6 +28,25 @@ public class MarketDataLoader {
 
     private final JdbcTemplate jdbc;
 
+    /**
+     * Each company's first results publication of a quarter (the results list, or an announcement about results),
+     * with no other results publication of that company in the 45 days before. Same definition as the event study
+     * (scripts/sql/event-results-surprise.sql).
+     */
+    static final String RESULTS_SQL = """
+            with pubs as (
+                select symbol, published_at from filing_announcement
+                where published_at is not null and symbol is not null
+                  and (category in ('Financial Result Updates', 'Integrated Filing- Financial')
+                       or (category = 'Outcome of Board Meeting' and subject ilike '%result%'))
+                union all
+                select symbol, published_at from filing_result where published_at is not null and symbol is not null)
+            select distinct p.symbol, p.published_at from pubs p
+            where not exists (select 1 from pubs q where q.symbol = p.symbol and q.published_at < p.published_at
+                                and q.published_at >= p.published_at - interval '45 days')
+            order by 2, 1
+            """;
+
     public MarketDataLoader(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
     }
@@ -104,6 +123,21 @@ public class MarketDataLoader {
                     }
                 });
 
+        List<MarketData.ResultsEvent> results = new ArrayList<>();
+        jdbc.query(RESULTS_SQL, rs -> {
+            String symbol = rs.getString(1);
+            if (!symbols.contains(symbol)) {
+                return;
+            }
+            java.time.LocalDateTime t = rs.getObject(2, java.time.LocalDateTime.class);
+            int first = calendar.firstOpenAfter(t);
+            int before = calendar.lastCloseBefore(t);
+            if (first < calendar.size() && before >= 0) {
+                results.add(new MarketData.ResultsEvent(symbol, first, before));
+            }
+        });
+        log.info("Market data: {} quarterly results publications for universe stocks", results.size());
+
         log.info("Market data loaded: {} trading days ({} to {}), {} symbols, {} universe months, {} splits/bonuses, "
                         + "{} dividends, {} demergers/schemes/delistings, {} renames",
                 calendar.size(), days.get(0), days.get(days.size() - 1), series.size(), universe.size(), splits.size(),
@@ -116,7 +150,7 @@ public class MarketDataLoader {
                 nifty[i] = close.doubleValue();
             }
         });
-        return new MarketData(calendar, series, universe, splits, dividends, events, relevant, nifty);
+        return new MarketData(calendar, series, universe, splits, dividends, events, relevant, nifty, results);
     }
 
     /** Closing values of an NSE index (e.g. "Nifty 50") by date, for benchmarks. */

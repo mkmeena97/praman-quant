@@ -1,6 +1,7 @@
 package dev.pramanquant.market;
 
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
@@ -19,6 +20,11 @@ public final class MarketView {
         }
         this.data = data;
         this.today = today;
+    }
+
+    /** Today's position in the trading calendar. */
+    public int dayIndex() {
+        return today;
     }
 
     public LocalDate date() {
@@ -65,5 +71,31 @@ public final class MarketView {
             }
         }
         return false;
+    }
+
+    /**
+     * Results events whose first tradable session was {@code sessionsAgo} trading days before today (0 = today).
+     */
+    public List<MarketData.ResultsEvent> resultsFirstTradedSessionsAgo(int sessionsAgo) {
+        if (sessionsAgo < 0) {
+            throw new IllegalArgumentException("cannot look at results that are not public yet");
+        }
+        return today - sessionsAgo < 0 ? List.of() : data.resultsWithFirstSession(today - sessionsAgo);
+    }
+
+    /**
+     * The symbol's close on an earlier (or today's) calendar day, adjusted to today's share count like everything a
+     * History returns; NaN if it did not trade that day. Asking for a later day is an error.
+     */
+    public double closeOn(String symbol, int calendarDay) {
+        if (calendarDay > today) {
+            throw new IndexOutOfBoundsException("day " + calendarDay + " is after today (" + today + ")");
+        }
+        SymbolSeries s = data.series(symbol);
+        if (s == null || calendarDay < 0) {
+            return Double.NaN;
+        }
+        int b = s.barOn(calendarDay);
+        return b < 0 ? Double.NaN : history(symbol).map(h -> h.close(b)).orElse(Double.NaN);
     }
 }
