@@ -305,3 +305,17 @@ percent; buy at the next open (the plan module sets entry range, stop and target
 bucket), hold 30 (the roadmap's time limit for this rule). Walk-forward grid: surprise 5/8 x hold 30/60; every
 variant counts as a trial. Results events enter the market data from their first tradable session only, so the
 look-ahead check covers them.
+- **Validation 6 (Rs 5 lakh, Upstox charges): REJECT, 8 of 11 checks passed.** Test years: price moves
+  +Rs 2,08,515, slippage -Rs 16,650, charges -Rs 32,461, net +Rs 1,53,410; profit factor 1.44; 5 of 7 years
+  profitable; Monte Carlo worst fall 9.2%; Sharpe 0.78 against the Nifty's 0.59. Failed: 199 test trades (200
+  needed), Sharpe 0.78 (0.8 needed), deflated Sharpe 0.86 after 8 variants (0.95 needed). The first rule whose
+  own price moves are positive in unseen years and survive costs. The gate is not changed after seeing this:
+  it was fixed before any rule was tested, which is what makes a PROMOTE trustworthy.
+- **Validation 7 (Rs 50,000, Zerodha charges): REJECT, 4 of 11 passed.** Test years: price moves +Rs 16,041,
+  slippage and charges -Rs 5,980 (37% of the edge), net +Rs 9,336; Sharpe 0.55, below the Nifty's 0.59. The
+  edge is still there, but at Rs 50,000 the 0.75% risk limit makes positions small (median Rs 4,180, about 2
+  held at once), so most money sits idle and fixed costs take a third of the gain. At this size, an index fund
+  did better.
+- Both runs: every walk-forward window chose the 60-day hold, and losses concentrate in falling, volatile
+  markets (the roadmap's "no new swing longs in a bearish regime" rule, written before this test, is the
+  natural next variant; it will count as a trial).
