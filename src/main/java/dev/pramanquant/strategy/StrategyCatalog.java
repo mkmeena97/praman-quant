@@ -52,8 +52,9 @@ public final class StrategyCatalog {
             case MomentumStrategy.FAMILY -> sorted(family, Map.of("lookback", 126.0, "skip", 21.0, "sma", 200.0,
                     "top", 10.0, "hold", 30.0));
             case PullbackStrategy.FAMILY -> sorted(family, Map.of("sma", 200.0, "rsi", 40.0, "hold", 10.0));
-            // Roadmap: results surprise holds 30 trading days, fixed before any test; 5% is the event study's bucket
-            case ResultsSurpriseStrategy.FAMILY -> sorted(family, Map.of("surprise", 5.0, "hold", 30.0));
+            // 5% is the event study's bucket. The hold was 30 (the roadmap's limit, fixed before any test) until
+            // 5 Oct 2026, when the owner chose longer holds after validations 6 and 7; see docs/decisions.md.
+            case ResultsSurpriseStrategy.FAMILY -> sorted(family, Map.of("surprise", 5.0, "hold", 60.0));
             default -> throw new IllegalArgumentException("unknown strategy family '" + family + "'; known: "
                     + families());
         };

@@ -16,6 +16,7 @@
   scripts\pq.bat -Reports                          # print the saved reports of the last 3 validations again
   scripts\pq.bat -Filings                          # NSE filings (announcements, insider trades, results) for the test range
   scripts\pq.bat -Filings -Full                    # the same from 2016 (a few hours the first time, resumable)
+  scripts\pq.bat -Today                            # daily: update all data, then today's paper picks (run after 7 pm)
   scripts\pq.bat -EventStudy                       # event studies (promoter buying, results surprise) and gaps in NSE's lists
 
   Everything printed is also saved to logs\pq-latest.txt (replaced on every run). Attach that one file.
@@ -38,6 +39,8 @@ param(
     [switch]$Reports,
     [switch]$Filings,
     [switch]$EventStudy,
+    [switch]$Today,
+    [string]$Account = 'main',
     [string]$Strategy = 'breakout-55d',
     [string]$Capital = '50000',
     [string]$Broker = ''
@@ -173,6 +176,29 @@ from backtest_run order by id desc limit 10;
 '@
     Write-Host ""
     Write-Host "Trades: logs\backtest-trades.csv   Daily equity: logs\backtest-equity.csv (open them in Excel)"
+    Step 'Done'
+    Write-Host "Full output saved to: $logFile"
+    Stop-Transcript | Out-Null
+    exit 0
+}
+
+if ($Today) {
+    # Every trading evening, after NSE has published the day's files (usually by 7 pm). Brings prices, corporate
+    # actions, index closes and filings up to date, rebuilds adjusted prices and the universe, then runs the paper
+    # account: replays it, writes down tomorrow's picks (the first run of a day stands) and checks the replay
+    # against every pick issued before. No real money.
+    $dFrom = (Get-Date).AddDays(-15).ToString('yyyy-MM-dd')
+    $dTo = Get-Date -Format 'yyyy-MM-dd'
+    $fArg = $FilingsDir.Replace('\', '/')
+    $commit = (& git rev-parse --short HEAD 2>$null)
+    if (-not $commit) { $commit = 'unknown' }
+    elseif (& git status --porcelain --untracked-files=no 2>$null) { $commit = "$commit+changes" }
+    $cap = if ($PSBoundParameters.ContainsKey('Capital')) { $Capital } else { '50000' }
+    $fam = if ($PSBoundParameters.ContainsKey('Strategy')) { $Strategy } else { 'results' }
+    Step "2. Update data ($dFrom to $dTo) and run paper account '$Account' (a few minutes)"
+    $todayLog = Run-App 'today' "--praman.download.dir=$dirArg --praman.download.pr-dir=$prArg --praman.download.index-dir=$indexArg --praman.download.from=$dFrom --praman.download.to=$dTo --praman.import.dir=$dirArg --praman.import.pr-dir=$prArg --praman.import.index-dir=$indexArg --praman.adjust.build=true --praman.universe.build=true --praman.filings.download-dir=$fArg --praman.filings.import-dir=$fArg --praman.filings.from=$dFrom --praman.filings.to=$dTo --praman.paper.run=$Account --praman.paper.strategy=$fam --praman.paper.capital=$cap --praman.broker=$Broker --praman.backtest.code-version=$commit"
+    Step "3. Today's paper report"
+    Select-String -Path $todayLog -Pattern 'Paper: (.*)$' | ForEach-Object { $_.Matches[0].Groups[1].Value } | Write-Host
     Step 'Done'
     Write-Host "Full output saved to: $logFile"
     Stop-Transcript | Out-Null

@@ -76,8 +76,8 @@ class ResultsSurpriseStrategyTest {
     @Test
     void theCatalogKnowsTheRule() {
         var d = StrategyCatalog.defaults("results");
-        assertThat(d.id()).isEqualTo("results(hold=30, surprise=5)");
+        assertThat(d.id()).isEqualTo("results(hold=60, surprise=5)");
         assertThat(StrategyCatalog.grid("results")).hasSize(4);
-        assertThat(StrategyCatalog.create(d).name()).isEqualTo("results-surprise5.0-hold30");
+        assertThat(StrategyCatalog.create(d).name()).isEqualTo("results-surprise5.0-hold60");
     }
 }

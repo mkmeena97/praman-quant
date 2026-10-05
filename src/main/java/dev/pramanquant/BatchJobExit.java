@@ -30,7 +30,8 @@ class BatchJobExit implements ApplicationRunner {
             List.of("praman.download.dir", "praman.download.pr-dir", "praman.download.index-dir",
                     "praman.import.dir", "praman.import.pr-dir", "praman.import.index-dir",
                     "praman.adjust.build", "praman.universe.build", "praman.backtest.run",
-                    "praman.validate.run", "praman.filings.download-dir", "praman.filings.import-dir");
+                    "praman.validate.run", "praman.filings.download-dir", "praman.filings.import-dir",
+                    "praman.paper.run");
 
     private final Environment env;
     private final ConfigurableApplicationContext context;

@@ -66,6 +66,15 @@ public final class BacktestEngine {
     }
 
     public BacktestResult run(BacktestSettings settings) {
+        return run(settings, false);
+    }
+
+    /**
+     * @param decideOnLastDay also run the strategy at the close of the last day, and return those buys as the
+     *     orders for the next session (the daily picks); a normal backtest leaves them out because they could
+     *     never be filled inside the period
+     */
+    public BacktestResult run(BacktestSettings settings, boolean decideOnLastDay) {
         TradingCalendar cal = data.calendar();
         int start = cal.ceilingIndex(settings.from());
         int end = cal.floorIndex(settings.to());
@@ -74,11 +83,16 @@ public final class BacktestEngine {
         }
         Run run = new Run(settings.capital());
         for (int c = start; c <= end; c++) {
-            run.day(c, c < end);
+            run.day(c, c < end || decideOnLastDay);
         }
+        List<BacktestResult.Order> next = !decideOnLastDay ? List.of() : run.pending.stream()
+                .map(b -> new BacktestResult.Order(b.plan(), b.quantity(), b.lossAtStop())).toList();
+        List<BacktestResult.Holding> holdings = run.open.stream().map(p -> new BacktestResult.Holding(p.symbol,
+                cal.day(p.entryDay), p.quantity, p.entryPrice, p.stop, p.target, p.daysHeld, p.plan.maxHoldingDays(),
+                p.exitAtNextOpen)).toList();
         run.finish(end);
         return new BacktestResult(List.copyOf(run.trades), List.copyOf(run.equity), Map.copyOf(run.noTrade),
-                run.signals);
+                run.signals, next, holdings);
     }
 
     /** The state of one run. */

@@ -1,0 +1,140 @@
+package dev.pramanquant.paper;
+
+import dev.pramanquant.backtest.BacktestEngine;
+import dev.pramanquant.backtest.BacktestResult;
+import dev.pramanquant.backtest.BacktestSettings;
+import dev.pramanquant.backtest.EngineRules;
+import dev.pramanquant.config.CostProperties;
+import dev.pramanquant.config.PlanProperties;
+import dev.pramanquant.config.RiskProperties;
+import dev.pramanquant.costs.CostModel;
+import dev.pramanquant.market.MarketData;
+import dev.pramanquant.market.MarketDataLoader;
+import dev.pramanquant.market.MarketView;
+import dev.pramanquant.money.Money;
+import dev.pramanquant.plan.TradePlanner;
+import dev.pramanquant.risk.PositionSizer;
+import dev.pramanquant.strategy.StrategyCatalog;
+import dev.pramanquant.strategy.StrategyCatalog.Variant;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.NavigableMap;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.ApplicationArguments;
+import org.springframework.boot.ApplicationRunner;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.core.annotation.Order;
+import org.springframework.stereotype.Component;
+
+/**
+ * Command-line job: the daily paper-trading run. Opens the account on its first run (rule variant, capital and
+ * broker are fixed from then on), replays the account from its start with the same engine as every backtest,
+ * writes down the picks for the next session (the first issue of a day stands), checks the replay against every
+ * pick issued before, and prints and stores the report.
+ */
+@Component
+@Order(140)  // after imports (110-117), the universe (120), backtests and validations (130-135)
+@ConditionalOnProperty("praman.paper.run")
+class PaperJob implements ApplicationRunner {
+
+    private static final Logger log = LoggerFactory.getLogger(PaperJob.class);
+
+    private final MarketDataLoader loader;
+    private final PaperBook book;
+    private final CostProperties costProps;
+    private final PlanProperties plans;
+    private final RiskProperties risk;
+    private final String accountName;
+    private final String family;
+    private final Money capital;
+    private final String broker;
+    private final String codeVersion;
+
+    PaperJob(MarketDataLoader loader, PaperBook book, CostProperties costProps, PlanProperties plans,
+            RiskProperties risk,
+            @Value("${praman.paper.run}") String accountName,
+            @Value("${praman.paper.strategy:results}") String family,
+            @Value("${praman.paper.capital:50000}") String capital,
+            @Value("${praman.broker:zerodha}") String broker,
+            @Value("${praman.backtest.code-version:unknown}") String codeVersion) {
+        this.loader = loader;
+        this.book = book;
+        this.costProps = costProps;
+        this.plans = plans;
+        this.risk = risk;
+        this.accountName = accountName.isBlank() ? "main" : accountName;
+        this.family = family.split("-")[0];
+        this.capital = Money.of(capital);
+        this.broker = broker.isBlank() ? "zerodha" : broker;
+        this.codeVersion = codeVersion;
+    }
+
+    @Override
+    public void run(ApplicationArguments args) {
+        MarketData data = loader.load();
+        int lastIndex = data.calendar().size() - 1;
+        LocalDate lastDay = data.calendar().day(lastIndex);
+
+        PaperAccount account = book.account(accountName).orElseGet(() -> {
+            Variant v = StrategyCatalog.defaults(family);
+            CostModel costs = CostModel.select(costProps, broker);  // fails on an unknown broker before opening
+            PaperAccount a = new PaperAccount(accountName, v.family(), v.id(), PaperAccount.params(v), capital,
+                    costs.broker(), lastDay, codeVersion);
+            book.open(a);
+            log.info("Paper account '{}' opened: {}, {}, charges of {}, first picks after the close of {}",
+                    a.name(), a.variant(), PaperReport.rs(a.capital()), a.broker(), lastDay);
+            return a;
+        });
+        if (!account.family().equals(family) || account.capital().compareTo(capital) != 0) {
+            log.warn("Paper account '{}' keeps its own settings ({}, {}); the strategy or capital given now is ignored."
+                    + " Open a new account name to try something else.", account.name(), account.variant(),
+                    PaperReport.rs(account.capital()));
+        }
+
+        Variant variant = account.ruleVariant();
+        CostModel costs = CostModel.select(costProps, account.broker());
+        BacktestResult r = new BacktestEngine(data, StrategyCatalog.create(variant), new TradePlanner(plans),
+                new PositionSizer(risk, costs), costs, new EngineRules(risk.maxOrderPctOfDailyTradedValue(), 20))
+                .run(new BacktestSettings(account.startDate(), lastDay, account.capital()), true);
+
+        List<IssuedPick> todays = r.nextSession().stream().map(o -> new IssuedPick(lastDay, o.plan().symbol(),
+                o.quantity(), o.plan().entryHigh(), o.plan().stop(), o.plan().target(), o.plan().maxHoldingDays()))
+                .toList();
+        boolean fresh = book.issue(account.name(), lastDay, todays, variant.id(), codeVersion);
+        List<IssuedPick> all = book.picks(account.name());
+        List<IssuedPick> issuedToday = all.stream().filter(p -> p.signalDate().equals(lastDay)).toList();
+        if (!fresh) {
+            log.info("Picks for {} were already issued earlier today; they stand as first written.", lastDay);
+        }
+
+        PaperReport.Check check = PaperReport.check(r.trades(), all.stream()
+                .filter(p -> p.signalDate().isBefore(lastDay)).toList(), lastDay, book.runDays(account.name()));
+        MarketView view = data.viewAt(lastIndex);
+        List<String> lines = PaperReport.lines(account, lastDay, r, issuedToday, check,
+                s -> view.history(s).map(h -> Money.of(h.lastClose())).orElse(null),
+                niftyReturn(account.startDate(), lastDay), description(variant));
+        lines.forEach(l -> log.info("Paper: {}", l));
+        if (fresh) {
+            book.saveRun(account.name(), lastDay, codeVersion, String.join("\n", lines));
+        }
+    }
+
+    private Double niftyReturn(LocalDate from, LocalDate to) {
+        NavigableMap<LocalDate, BigDecimal> nifty = loader.indexCloses("Nifty 50");
+        var a = nifty.floorEntry(from);
+        var b = nifty.floorEntry(to);
+        return a == null || b == null ? null : 100 * (b.getValue().doubleValue() / a.getValue().doubleValue() - 1);
+    }
+
+    private static String description(Variant v) {
+        if (v.family().equals("results")) {
+            return String.format("buy a stock whose quarterly results made it beat the average top-500 stock by more"
+                    + " than %.0f%% over the two sessions after the news; hold up to %.0f trading days.",
+                    v.params().get("surprise"), v.params().get("hold"));
+        }
+        return v.id();
+    }
+}

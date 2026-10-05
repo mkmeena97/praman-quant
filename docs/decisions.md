@@ -319,3 +319,21 @@ look-ahead check covers them.
 - Both runs: every walk-forward window chose the 60-day hold, and losses concentrate in falling, volatile
   markets (the roadmap's "no new swing longs in a bearish regime" rule, written before this test, is the
   natural next variant; it will count as a trial).
+
+## Longer holds, and paper trading (5 Oct 2026)
+
+- **The results rule now holds up to 60 trading days** (base variant results(hold=60, surprise=5)). The owner's
+  decision after validations 6 and 7, where every walk-forward window chose the 60-day hold. Recorded plainly:
+  this default was set after seeing results, so it is not the pre-registered one (30), and backtests of it are
+  not fresh evidence. The 60-day variant was already among the 8 variants tried, so the trial count is unchanged;
+  its stability neighbours (48 and 72 days) will be new trials when it is validated again. The evidence that
+  counts from here is paper trading.
+- **Paper trading** (`pq.bat -Today`, package `paper`): every trading evening, after updating all data, the paper
+  account is replayed from its start with the same engine, plans, sizing and costs as every backtest, and the
+  engine's decisions at the last close become the picks for the next open (`BacktestEngine.run(settings, true)`;
+  a test checks that these are exactly what the engine buys the next morning, and that asking for them changes
+  nothing else). Picks are written down when issued and never changed: a second run on the same day keeps the
+  first issue. Each run checks the replay against every pick issued before; a purchase that was never issued,
+  or a different quantity, means the data or code changed (or a day was skipped) and is reported as not clean
+  evidence. The account's rule variant, capital and broker are fixed when it is opened (default: results rule,
+  Rs 50,000, Zerodha charges).
