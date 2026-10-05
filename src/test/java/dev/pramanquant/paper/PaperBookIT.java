@@ -41,10 +41,16 @@ class PaperBookIT {
         assertThat(book.account("main")).contains(a);
 
         assertThat(book.issue("main", DAY, List.of(pick("AAA", 10)), "r", "abc")).isTrue();
-        book.saveRun("main", DAY, "abc", "report");
+        book.saveRun("main", DAY, "abc", "report", false);
         // A second run the same day, after something changed, must not rewrite what was issued
         assertThat(book.issue("main", DAY, List.of(pick("AAA", 99), pick("BBB", 5)), "r", "def")).isFalse();
         assertThat(book.picks("main")).containsExactly(pick("AAA", 10));
-        assertThat(book.runDays("main")).containsExactly(DAY);
+        assertThat(book.timelyDays("main")).containsExactly(DAY);
+        // A later run of the same day, even a late one, does not change whether the day was timely
+        book.saveRun("main", DAY, "abc", "again", true);
+        assertThat(book.timelyDays("main")).containsExactly(DAY);
+        // A day whose first run was late is not timely
+        book.saveRun("main", DAY.plusDays(1), "abc", "late", true);
+        assertThat(book.timelyDays("main")).containsExactly(DAY);
     }
 }

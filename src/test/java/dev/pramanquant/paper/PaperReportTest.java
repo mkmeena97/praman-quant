@@ -36,19 +36,26 @@ class PaperReportTest {
         var c = PaperReport.check(List.of(bought("AAA", MON, 10)),
                 List.of(pick("AAA", MON, 10), pick("BBB", MON, 5)), WED, Set.of(MON, TUE));
         assertThat(c.clean()).isTrue();
-        assertThat(c.filled()).isEqualTo(1);
+        assertThat(c.evidence()).isEqualTo(1);
         assertThat(c.notFilled()).isEqualTo(1);  // BBB opened above its limit
+        assertThat(c.notInTime()).isEmpty();
     }
 
     @Test
-    void aPurchaseThatWasNeverIssuedIsFlagged() {
-        var c = PaperReport.check(List.of(bought("AAA", MON, 10), bought("CCC", TUE, 3)),
+    void aPurchaseOnADayWithoutATimelyReportIsNotEvidenceButNotAnError() {
+        var c = PaperReport.check(List.of(bought("CCC", TUE, 3)), List.of(), WED, Set.of(MON));
+        assertThat(c.clean()).isTrue();
+        assertThat(c.evidence()).isZero();
+        assertThat(c.notInTime()).containsExactly("CCC (decided 2026-10-06)");
+    }
+
+    @Test
+    void aReplayThatDisagreesWithATimelyRecordIsFlagged() {
+        var c = PaperReport.check(List.of(bought("AAA", MON, 10), bought("DDD", MON, 4)),
                 List.of(pick("AAA", MON, 12)), WED, Set.of(MON));
         assertThat(c.clean()).isFalse();
-        assertThat(c.neverIssued()).hasSize(1);
-        assertThat(c.neverIssued().get(0)).startsWith("CCC (decided 2026-10-06, a day the report was not run");
-        assertThat(c.quantityDiffers()).hasSize(1);
-        assertThat(c.quantityDiffers().get(0)).contains("issued 12 shares, replay 10");
+        assertThat(c.changed()).containsExactly("AAA (decided 2026-10-05): issued 12 shares, replay 10",
+                "DDD (decided 2026-10-05): bought in the replay but never issued");
     }
 
     @Test

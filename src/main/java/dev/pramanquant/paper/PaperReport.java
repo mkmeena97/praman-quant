@@ -23,49 +23,63 @@ final class PaperReport {
 
     private PaperReport() {}
 
-    /** What the replay did with each issued pick, and any replay entry that was never issued. */
-    record Check(int filled, int notFilled, List<String> neverIssued, List<String> quantityDiffers) {
+    /**
+     * What the replay did with each issued pick. {@code notInTime}: replay purchases decided on a day without a
+     * timely report (missed, or run after the next open could have started); they are not evidence, but nothing is
+     * wrong. {@code changed}: purchases decided on a day with a timely report that differ from what was written
+     * down (not issued at all, or another quantity); that means the data or the code changed since.
+     */
+    record Check(int evidence, int notFilled, List<String> notInTime, List<String> changed) {
 
         boolean clean() {
-            return neverIssued.isEmpty() && quantityDiffers.isEmpty();
+            return changed.isEmpty();
         }
     }
 
-    static Check check(List<Trade> replay, List<IssuedPick> issued, LocalDate lastDay, Set<LocalDate> runDays) {
+    static Check check(List<Trade> replay, List<IssuedPick> issued, LocalDate lastDay, Set<LocalDate> timelyDays) {
         Map<String, IssuedPick> byKey = new HashMap<>();
         issued.forEach(p -> byKey.put(p.signalDate() + " " + p.symbol(), p));
-        int filled = 0;
-        List<String> never = new ArrayList<>();
-        List<String> differs = new ArrayList<>();
+        int evidence = 0;
+        List<String> notInTime = new ArrayList<>();
+        List<String> changed = new ArrayList<>();
         for (Trade t : replay) {
             LocalDate d = t.plan().signalDate();
+            if (!timelyDays.contains(d)) {
+                notInTime.add(t.symbol() + " (decided " + d + ")");
+                byKey.remove(d + " " + t.symbol());
+                continue;
+            }
             IssuedPick p = byKey.remove(d + " " + t.symbol());
             if (p == null) {
-                never.add(t.symbol() + " (decided " + d + (runDays.contains(d) ? ")"
-                        : ", a day the report was not run, so it was never issued)"));
+                changed.add(t.symbol() + " (decided " + d + "): bought in the replay but never issued");
             } else if (p.quantity() != t.entryQuantity()) {
-                differs.add(t.symbol() + " (decided " + d + "): issued " + p.quantity() + " shares, replay "
+                changed.add(t.symbol() + " (decided " + d + "): issued " + p.quantity() + " shares, replay "
                         + t.entryQuantity());
-                filled++;
             } else {
-                filled++;
+                evidence++;
             }
         }
         // Issued before today and not in the replay: the open was above the price limit (or below the stop)
         int notFilled = (int) byKey.values().stream().filter(p -> p.signalDate().isBefore(lastDay)).count();
-        return new Check(filled, notFilled, never, differs);
+        return new Check(evidence, notFilled, notInTime, changed);
     }
 
     static List<String> lines(PaperAccount a, LocalDate lastDay, BacktestResult r, List<IssuedPick> today,
-            Check check, Function<String, Money> lastClose, Double niftyReturnPct, String description) {
+            boolean late, Check check, Function<String, Money> lastClose, Double niftyReturnPct, String description) {
         List<String> out = new ArrayList<>();
         out.add("PAPER TRADING, account '" + a.name() + "': " + a.variant() + ", " + rs(a.capital()) + ", charges of "
                 + a.broker() + ", started " + a.startDate() + ". No real money.");
         out.add("Rule: " + description);
         out.add("");
         LocalDate next = addWeekdays(lastDay, 1);
-        out.add("1. Picks for the next session (decided after the close of " + lastDay + "; next open about " + next
-                + ")");
+        out.add("1. Picks for the next trading session after the close of " + lastDay + " (" + next.getDayOfWeek()
+                .getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.ENGLISH) + " " + next
+                + " unless that is a holiday)");
+        if (late) {
+            out.add("   TOO LATE: this report ran after that session could have opened (9:15 on " + next + "). The"
+                    + " picks below are shown for information only and are NOT recorded as paper trades. Run"
+                    + " -Today in the evening, after NSE publishes the day's files (usually by 7 pm).");
+        }
         if (today.isEmpty()) {
             out.add("   No picks today.");
             String why = topReasons(r.noTradeReasons());
@@ -126,15 +140,19 @@ final class PaperReport {
                 rs(a.capital()), a.startDate(), rs(last.equity()), ret,
                 niftyReturnPct == null ? "" : String.format("; Nifty 50 over the same days %+.1f%%", niftyReturnPct)));
         out.add("");
-        out.add("5. Honesty check: " + check.filled() + " issued picks were bought in the replay, " + check.notFilled()
-                + " were not (the open was above the price limit or below the stop).");
+        out.add("5. Evidence: " + check.evidence() + " purchases match picks written down before the open; "
+                + check.notFilled() + " issued picks were not bought (the open was above the price limit or below the"
+                + " stop).");
+        if (!check.notInTime().isEmpty()) {
+            out.add("   Not evidence (decided on a day without a report in time, so never written down): "
+                    + String.join(", ", check.notInTime()));
+        }
         if (check.clean()) {
-            out.add("   Every replayed purchase matches a pick that was written down before it happened.");
+            out.add("   Every purchase decided on a day with a timely report matches what was written down.");
         } else {
-            out.add("   WARNING: the replay differs from what was issued. Either the data or the code changed since,"
-                    + " or the report was not run every day. Results below this line are not clean evidence.");
-            check.neverIssued().forEach(s -> out.add("   Bought in the replay but never issued: " + s));
-            check.quantityDiffers().forEach(s -> out.add("   Different quantity: " + s));
+            out.add("   WARNING: the replay differs from what was written down, so the data or the code has changed"
+                    + " since. These trades are not clean evidence:");
+            check.changed().forEach(s -> out.add("   " + s));
         }
         return out;
     }

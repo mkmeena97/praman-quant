@@ -60,13 +60,18 @@ class PaperBook {
                 Money.of(rs.getBigDecimal(5)), Money.of(rs.getBigDecimal(6)), rs.getInt(7)), account);
     }
 
-    Set<LocalDate> runDays(String account) {
-        return new HashSet<>(jdbc.query("select distinct last_day from paper_run where account = ?",
-                (rs, i) -> rs.getDate(1).toLocalDate(), account));
+    /** Days whose picks were written down before the next open (the first run of the day was not late). */
+    Set<LocalDate> timelyDays(String account) {
+        return new HashSet<>(jdbc.query("""
+                select r.last_day from paper_run r
+                where r.account = ? and r.id = (select min(id) from paper_run x
+                                                where x.account = r.account and x.last_day = r.last_day)
+                  and not r.late
+                """, (rs, i) -> rs.getDate(1).toLocalDate(), account));
     }
 
-    void saveRun(String account, LocalDate lastDay, String codeVersion, String report) {
-        jdbc.update("insert into paper_run (account, last_day, code_version, report) values (?, ?, ?, ?)", account,
-                lastDay, codeVersion, report);
+    void saveRun(String account, LocalDate lastDay, String codeVersion, String report, boolean late) {
+        jdbc.update("insert into paper_run (account, last_day, code_version, report, late) values (?, ?, ?, ?, ?)",
+                account, lastDay, codeVersion, report, late);
     }
 }

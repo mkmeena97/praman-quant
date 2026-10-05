@@ -337,3 +337,10 @@ look-ahead check covers them.
   or a different quantity, means the data or code changed (or a day was skipped) and is reported as not clean
   evidence. The account's rule variant, capital and broker are fixed when it is opened (default: results rule,
   Rs 50,000, Zerodha charges).
+- **First -Today run (5 Oct, 10:50 am):** worked end to end; the last trading day in the data was Thursday 1 Oct
+  (2 Oct was Gandhi Jayanti), no picks. It exposed a gap, now closed: a run made after the next session could
+  have opened (9:15 on the next weekday) cannot prove its picks were written down in time. Such a run is now
+  stored as late, its picks are shown "for information only" and not recorded, and purchases the replay makes on
+  days without a timely report are listed as "not evidence" (not an error). Only a replay that disagrees with a
+  timely record raises the warning, because that means the data or the code changed. The report no longer names
+  a single next-open date: holidays are not known in advance, so it says "Mon 5 Oct unless that is a holiday".

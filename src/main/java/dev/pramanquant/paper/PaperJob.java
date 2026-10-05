@@ -100,25 +100,32 @@ class PaperJob implements ApplicationRunner {
                 new PositionSizer(risk, costs), costs, new EngineRules(risk.maxOrderPctOfDailyTradedValue(), 20))
                 .run(new BacktestSettings(account.startDate(), lastDay, account.capital()), true);
 
+        // Picks only count if they are written down before the next session can open: 9:15 on the next weekday
+        // (a holiday only moves the open later, so this deadline is never too generous)
+        java.time.LocalDateTime deadline = PaperReport.addWeekdays(lastDay, 1).atTime(9, 15);
+        boolean late = !java.time.LocalDateTime.now(java.time.ZoneId.of("Asia/Kolkata")).isBefore(deadline);
         List<IssuedPick> todays = r.nextSession().stream().map(o -> new IssuedPick(lastDay, o.plan().symbol(),
                 o.quantity(), o.plan().entryHigh(), o.plan().stop(), o.plan().target(), o.plan().maxHoldingDays()))
                 .toList();
-        boolean fresh = book.issue(account.name(), lastDay, todays, variant.id(), codeVersion);
+        boolean fresh = book.issue(account.name(), lastDay, late ? List.of() : todays, variant.id(), codeVersion);
+        // What counts is the first run of the day: if it was late, nothing was recorded for this day
+        boolean firstRunLate = fresh ? late : !book.timelyDays(account.name()).contains(lastDay);
         List<IssuedPick> all = book.picks(account.name());
-        List<IssuedPick> issuedToday = all.stream().filter(p -> p.signalDate().equals(lastDay)).toList();
+        List<IssuedPick> issuedToday = firstRunLate ? todays
+                : all.stream().filter(p -> p.signalDate().equals(lastDay)).toList();
         if (!fresh) {
             log.info("Picks for {} were already issued earlier today; they stand as first written.", lastDay);
         }
 
         PaperReport.Check check = PaperReport.check(r.trades(), all.stream()
-                .filter(p -> p.signalDate().isBefore(lastDay)).toList(), lastDay, book.runDays(account.name()));
+                .filter(p -> p.signalDate().isBefore(lastDay)).toList(), lastDay, book.timelyDays(account.name()));
         MarketView view = data.viewAt(lastIndex);
-        List<String> lines = PaperReport.lines(account, lastDay, r, issuedToday, check,
+        List<String> lines = PaperReport.lines(account, lastDay, r, issuedToday, firstRunLate, check,
                 s -> view.history(s).map(h -> Money.of(h.lastClose())).orElse(null),
                 niftyReturn(account.startDate(), lastDay), description(variant));
         lines.forEach(l -> log.info("Paper: {}", l));
         if (fresh) {
-            book.saveRun(account.name(), lastDay, codeVersion, String.join("\n", lines));
+            book.saveRun(account.name(), lastDay, codeVersion, String.join("\n", lines), late);
         }
     }
 
