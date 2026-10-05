@@ -57,7 +57,7 @@ class ResultsSurpriseStrategyTest {
         List<Signal> day6 = rule.signals(m.viewAt(6));
         assertThat(day6).hasSize(1);
         assertThat(day6.get(0).symbol()).isEqualTo("WIN");
-        assertThat(day6.get(0).score()).isCloseTo(0.10 - 0.0125, 1e-9);
+        assertThat(day6.get(0).score()).isCloseTo(0.10 - 0.0125, org.assertj.core.data.Offset.offset(1e-9));
         assertThat(day6.get(0).holdingDays()).isEqualTo(30);
         assertThat(rule.signals(m.viewAt(7))).isEmpty();  // one chance only
         assertThat(new ResultsSurpriseStrategy(9, 30).signals(m.viewAt(6))).isEmpty();  // 8.75% is not above 9%
