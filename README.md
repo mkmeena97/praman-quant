@@ -43,6 +43,19 @@ scripts\pq.bat -Today                            (every trading evening after 7 
 scripts\pq.bat -Ui                               (dashboard in the browser at http://127.0.0.1:8080)
 ```
 
+## Telegram alert
+
+After each evening's `-Today` run, the picks (or "No picks") can arrive on your phone. Set up once:
+
+1. In Telegram, message **@BotFather**, send `/newbot` and follow it. It gives you a token.
+2. Send any message to your new bot, then open `https://api.telegram.org/bot<TOKEN>/getUpdates` in a browser
+   and copy the number after `"chat":{"id":`.
+3. In a Command Prompt: `setx PRAMAN_TELEGRAM_TOKEN "<TOKEN>"` and `setx PRAMAN_TELEGRAM_CHAT "<chat id>"`.
+4. Open a new window and run `scripts\pq.bat -TelegramTest`.
+
+The token lives only in your Windows environment variables, never in the repository. Without them nothing is sent.
+Only the first run of each evening sends a message, one per paper account.
+
 ## Dashboard
 
 `scripts\pq.bat -Ui` starts the app as a small web server and opens the dashboard in your browser. Keep that

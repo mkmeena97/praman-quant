@@ -18,6 +18,7 @@
   scripts\pq.bat -Filings -Full                    # the same from 2016 (a few hours the first time, resumable)
   scripts\pq.bat -Today                            # daily: update all data, then today's paper picks (run after 7 pm)
                                                    # accounts 'main' (as opened, no portfolio brakes) and 'brakes' (with them)
+  scripts\pq.bat -TelegramTest                     # send a test message to your phone (set up once, see README)
   scripts\pq.bat -Ui                               # dashboard in your browser (http://127.0.0.1:8080); keep the window open
   scripts\pq.bat -EventStudy                       # event studies (promoter buying, results surprise) and gaps in NSE's lists
 
@@ -43,6 +44,7 @@ param(
     [switch]$EventStudy,
     [switch]$Today,
     [switch]$Ui,
+    [switch]$TelegramTest,
     [string]$Account = 'main+brakes',
     [string]$Strategy = 'breakout-55d',
     [string]$Capital = '50000',
@@ -124,6 +126,36 @@ docker compose up -d --wait 2>&1 | ForEach-Object { "$_" } | Write-Host
 if ($LASTEXITCODE -ne 0) {
     Write-Host "Database did not start. Is Docker Desktop running?" -ForegroundColor Red
     Stop-Transcript | Out-Null; exit 1
+}
+
+if ($TelegramTest) {
+    # Needs no Java or database: checks the two environment variables and sends one message. The token is never printed.
+    $token = [Environment]::GetEnvironmentVariable('PRAMAN_TELEGRAM_TOKEN', 'User')
+    if (-not $token) { $token = $env:PRAMAN_TELEGRAM_TOKEN }
+    $chat = [Environment]::GetEnvironmentVariable('PRAMAN_TELEGRAM_CHAT', 'User')
+    if (-not $chat) { $chat = $env:PRAMAN_TELEGRAM_CHAT }
+    Step '2. Telegram test'
+    if (-not $token -or -not $chat) {
+        Write-Host 'Telegram is not set up yet. Once:' -ForegroundColor Yellow
+        Write-Host '  1. In Telegram, message @BotFather, send /newbot and follow it. It gives you a token.'
+        Write-Host '  2. Send any message to your new bot, then open in a browser:'
+        Write-Host '     https://api.telegram.org/bot<TOKEN>/getUpdates   and copy the number after "chat":{"id":'
+        Write-Host '  3. In a Command Prompt:  setx PRAMAN_TELEGRAM_TOKEN "<TOKEN>"   and   setx PRAMAN_TELEGRAM_CHAT "<chat id>"'
+        Write-Host '  4. Open a new window and run scripts\pq.bat -TelegramTest again.'
+        Stop-Transcript | Out-Null
+        exit 1
+    }
+    # Windows PowerShell 5.1 may otherwise offer only old TLS versions, which Telegram refuses
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    try {
+        Invoke-RestMethod -Method Post -Uri "https://api.telegram.org/bot$token/sendMessage" -TimeoutSec 20 `
+            -Body @{ chat_id = $chat; text = 'Praman Quant: test message. Evening picks will arrive here after each -Today run.' } | Out-Null
+        Write-Host 'Sent. Check Telegram on your phone.' -ForegroundColor Green
+    } catch {
+        Write-Host "Telegram refused the message: $($_.Exception.Message). Check the token and the chat id." -ForegroundColor Red
+    }
+    Stop-Transcript | Out-Null
+    exit 0
 }
 
 if ($Ui) {

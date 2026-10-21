@@ -173,6 +173,10 @@ class PaperJob implements ApplicationRunner {
                 s -> view.history(s).map(h -> Money.of(h.lastClose())).orElse(null), loader.indexCloses("Nifty 50"),
                 s -> why.getOrDefault(s, "The rule " + variant.id() + " proposed it."), costs), r);
         book.saveSnapshot(account.name(), lastDay, snapshot);
+        // One alert per account and day: the first run of the day, the one whose picks stand
+        if (fresh) {
+            PaperAlert.send(PaperAlert.text(account, lastDay, r.nextSession(), !late, check));
+        }
     }
 
     /** Why each of today's candidates qualified, in plain words, from the same measurement the rule used. */

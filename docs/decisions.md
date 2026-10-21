@@ -387,3 +387,12 @@ look-ahead check covers them.
 - **Paper accounts keep their rules:** 'main' was opened without the brakes (risk_version 0, V18) and stays that
   way, so its replay keeps matching what it wrote down. `-Today` now also runs a second account, 'brakes', opened on
   its first run with the brakes on. Running both side by side shows what the brakes change, on live data.
+
+## Telegram alert (21 Oct 2026)
+
+- After the first `-Today` run of an evening, each paper account sends one Telegram message in the roadmap's short
+  form: action, quantity, entry range, stop, target, rupees lost at the stop and the last holding day; or "No
+  picks"; plus "TOO LATE" or the evidence WARNING when they apply. Repeat runs the same evening send nothing.
+- The bot token and chat id are read from the environment variables PRAMAN_TELEGRAM_TOKEN and PRAMAN_TELEGRAM_CHAT
+  only; without them nothing is sent. A failed send is logged (never the token) and never stops the run.
+  `pq.bat -TelegramTest` checks the setup.
