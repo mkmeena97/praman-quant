@@ -11,14 +11,22 @@ import dev.pramanquant.costs.CostModel;
 import dev.pramanquant.market.MarketData;
 import dev.pramanquant.market.MarketDataLoader;
 import dev.pramanquant.market.MarketView;
+import dev.pramanquant.market.TradingCalendar;
 import dev.pramanquant.money.Money;
 import dev.pramanquant.plan.TradePlanner;
 import dev.pramanquant.risk.PositionSizer;
+import dev.pramanquant.strategy.ResultsSurpriseStrategy;
 import dev.pramanquant.strategy.StrategyCatalog;
 import dev.pramanquant.strategy.StrategyCatalog.Variant;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.NavigableMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -39,6 +47,9 @@ import org.springframework.stereotype.Component;
 @Order(140)  // after imports (110-117), the universe (120), backtests and validations (130-135)
 @ConditionalOnProperty("praman.paper.run")
 class PaperJob implements ApplicationRunner {
+
+    private static final java.time.format.DateTimeFormatter READABLE =
+            java.time.format.DateTimeFormatter.ofPattern("EEE d MMM yyyy", java.util.Locale.ENGLISH);
 
     private static final Logger log = LoggerFactory.getLogger(PaperJob.class);
 
@@ -127,6 +138,33 @@ class PaperJob implements ApplicationRunner {
         if (fresh) {
             book.saveRun(account.name(), lastDay, codeVersion, String.join("\n", lines), late);
         }
+
+        // The dashboard's view of the account after this run (replaced on every run)
+        Set<String> issuedSymbols = issuedToday.stream().map(IssuedPick::symbol).collect(Collectors.toSet());
+        Map<String, String> why = explanations(variant, view, data.calendar());
+        String snapshot = PaperSnapshot.build(new PaperSnapshot.Context(account, description(variant), lastDay,
+                OffsetDateTime.now(ZoneId.of("Asia/Kolkata")), !firstRunLate, issuedSymbols, check,
+                s -> view.history(s).map(h -> Money.of(h.lastClose())).orElse(null), loader.indexCloses("Nifty 50"),
+                s -> why.getOrDefault(s, "The rule " + variant.id() + " proposed it."), costs), r);
+        book.saveSnapshot(account.name(), lastDay, snapshot);
+    }
+
+    /** Why each of today's candidates qualified, in plain words, from the same measurement the rule used. */
+    private static Map<String, String> explanations(Variant v, MarketView view, TradingCalendar calendar) {
+        Map<String, String> out = new HashMap<>();
+        if (!v.family().equals(ResultsSurpriseStrategy.FAMILY)) {
+            return out;
+        }
+        for (ResultsSurpriseStrategy.Surprise m : ResultsSurpriseStrategy.measure(view)) {
+            LocalDate news = calendar.day(m.firstSession());
+            LocalDate before = calendar.day(m.lastCloseBefore());
+            out.put(m.symbol(), String.format("Its quarterly results became public before the open of %s. From the"
+                    + " last close before the news (%s) to %s it moved %+.1f%%, while the average top-500 stock moved"
+                    + " %+.1f%%: %.1f percentage points better, above the rule's minimum of %.0f.", READABLE.format(news),
+                    READABLE.format(before), READABLE.format(view.date()),
+                    100 * m.move(), 100 * m.average(), 100 * m.surprise(), v.params().get("surprise")));
+        }
+        return out;
     }
 
     private Double niftyReturn(LocalDate from, LocalDate to) {

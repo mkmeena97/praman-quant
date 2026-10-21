@@ -344,3 +344,22 @@ look-ahead check covers them.
   days without a timely report are listed as "not evidence" (not an error). Only a replay that disagrees with a
   timely record raises the warning, because that means the data or the code changed. The report no longer names
   a single next-open date: holidays are not known in advance, so it says "Mon 5 Oct unless that is a holiday".
+
+## Dashboard (21 Oct 2026)
+
+- **What it is:** `pq.bat -Ui` serves a read-only dashboard at http://127.0.0.1:8080 from the same Spring Boot
+  app. Each paper run now also stores a snapshot of the account as one JSON document (`paper_snapshot`, V17):
+  the next session's picks as recommendation cards, open positions, closed trades, daily equity with the Nifty
+  rebased to the same start, the turned-down reasons and the evidence check. The dashboard reads that snapshot
+  and the stored runs, validations and backtests; it never replays, recalculates or changes anything.
+- **The recommendation card's numbers come from the engine and the cost model:** quantity and loss at the stop
+  from the position sizer; profit at the target is worked out at the top of the buy range and at the target, with
+  slippage and every charge (DP included), so it is the conservative figure. The "why" text is filled from the
+  same measurement the rule used (`ResultsSurpriseStrategy.measure`, which `signals` now also uses: behaviour
+  unchanged, its tests pass), never written by a model.
+- **Plain HTML and JavaScript instead of React (roadmap: React + MUI).** The build workspace cannot reach the npm
+  registry, so a React app could not be built or tested there, and a static page needs nothing installed on the
+  owner's PC. All money is still calculated in Java; the page only formats it. Moving to React later is possible
+  without changing the API.
+- **Bound to 127.0.0.1** (no login), and batch runs keep `web-application-type=none`, so `-Today` works while the
+  dashboard is open.

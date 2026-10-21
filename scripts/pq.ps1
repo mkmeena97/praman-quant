@@ -17,6 +17,7 @@
   scripts\pq.bat -Filings                          # NSE filings (announcements, insider trades, results) for the test range
   scripts\pq.bat -Filings -Full                    # the same from 2016 (a few hours the first time, resumable)
   scripts\pq.bat -Today                            # daily: update all data, then today's paper picks (run after 7 pm)
+  scripts\pq.bat -Ui                               # dashboard in your browser (http://127.0.0.1:8080); keep the window open
   scripts\pq.bat -EventStudy                       # event studies (promoter buying, results surprise) and gaps in NSE's lists
 
   Everything printed is also saved to logs\pq-latest.txt (replaced on every run). Attach that one file.
@@ -40,6 +41,7 @@ param(
     [switch]$Filings,
     [switch]$EventStudy,
     [switch]$Today,
+    [switch]$Ui,
     [string]$Account = 'main',
     [string]$Strategy = 'breakout-55d',
     [string]$Capital = '50000',
@@ -50,9 +52,12 @@ $ErrorActionPreference = 'Continue'
 Set-Location (Split-Path -Parent $PSScriptRoot)
 New-Item -ItemType Directory -Force -Path 'logs' | Out-Null
 # Fixed names: each run replaces the previous logs, so there is only ever one set and one file to attach.
-Get-ChildItem 'logs' -File -ErrorAction SilentlyContinue |
-    Where-Object { $_.Name -match '^(pq|app)-.*\.txt$' } | Remove-Item -Force -ErrorAction SilentlyContinue
-$logFile = Join-Path (Get-Location) 'logs\pq-latest.txt'
+# The dashboard keeps its own log, so opening it never wipes the logs of the last -Today run.
+if (-not $Ui) {
+    Get-ChildItem 'logs' -File -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -match '^(pq|app)-.*\.txt$' } | Remove-Item -Force -ErrorAction SilentlyContinue
+}
+$logFile = Join-Path (Get-Location) $(if ($Ui) { 'logs\ui-latest.txt' } else { 'logs\pq-latest.txt' })
 Start-Transcript -Path $logFile -Force | Out-Null
 
 if ($Full) { $From = '2016-01-01'; $To = (Get-Date -Format 'yyyy-MM-dd') }
@@ -118,6 +123,33 @@ docker compose up -d --wait 2>&1 | ForEach-Object { "$_" } | Write-Host
 if ($LASTEXITCODE -ne 0) {
     Write-Host "Database did not start. Is Docker Desktop running?" -ForegroundColor Red
     Stop-Transcript | Out-Null; exit 1
+}
+
+if ($Ui) {
+    # The dashboard only reads what the jobs stored; it answers only on this computer (127.0.0.1).
+    $url = 'http://127.0.0.1:8080'
+    $already = $false
+    try { Invoke-WebRequest -UseBasicParsing "$url/api/status" -TimeoutSec 3 | Out-Null; $already = $true } catch {}
+    if ($already) {
+        Write-Host "The dashboard is already running; opening $url"
+        Start-Process $url
+        Stop-Transcript | Out-Null
+        exit 0
+    }
+    Step "2. Dashboard at $url"
+    Write-Host 'Starting (about 20 seconds). Your browser opens by itself when it is ready.'
+    Write-Host 'Keep this window open while you use the dashboard; close it, or press Ctrl+C, to stop it.'
+    Write-Host 'Run -Today in another window as usual; reload the page afterwards to see the new picks.'
+    Start-Job -ArgumentList $url {
+        param($u)
+        for ($i = 0; $i -lt 120; $i++) {
+            try { Invoke-WebRequest -UseBasicParsing "$u/api/status" -TimeoutSec 2 | Out-Null; Start-Process $u; break }
+            catch { Start-Sleep -Seconds 2 }
+        }
+    } | Out-Null
+    & mvn -B -ntp spring-boot:run 2>&1 | ForEach-Object { if ($_ -match 'Started|Tomcat|WARN|ERROR|Exception|BUILD|Port') { Write-Host $_ } }
+    Stop-Transcript | Out-Null
+    exit 0
 }
 
 if ($Reports) {

@@ -39,7 +39,22 @@ scripts\pq.bat -From 2024-07-01 -To 2024-07-19
 scripts\pq.bat -Full                             (2016 until today, resumable)
 scripts\pq.bat -SkipDownload                     (import only)
 scripts\pq.bat -ReportOnly                       (database checks only)
+scripts\pq.bat -Today                            (every trading evening after 7 pm: data update and paper picks)
+scripts\pq.bat -Ui                               (dashboard in the browser at http://127.0.0.1:8080)
 ```
+
+## Dashboard
+
+`scripts\pq.bat -Ui` starts the app as a small web server and opens the dashboard in your browser. Keep that
+window open while you use it. Pages: **Today** (the next session's picks as order tickets: why, buy range,
+stop, target, rupees at risk and at target after charges, or why there is no pick), **Portfolio** (open paper
+positions), **History** (the account against the Nifty, closed trades, the evidence check), **Daily runs**
+(every evening run, whether it counted, and its report) and **Research** (validations and backtests).
+
+The dashboard only shows what the jobs stored; it never runs a job, changes data or places an order. It
+answers only on this computer (127.0.0.1) because it has no login. The pages are plain HTML and JavaScript
+served by the same Spring Boot app (`src/main/resources/static`), so nothing extra needs installing. The
+JSON it reads is under `/api` (for example `/api/paper/main`).
 
 ## Loading NSE price history
 

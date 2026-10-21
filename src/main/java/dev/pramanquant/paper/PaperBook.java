@@ -70,6 +70,15 @@ class PaperBook {
                 """, (rs, i) -> rs.getDate(1).toLocalDate(), account));
     }
 
+    /** Replaces the account's dashboard snapshot with this run's. */
+    void saveSnapshot(String account, LocalDate lastDay, String json) {
+        jdbc.update("""
+                insert into paper_snapshot (account, last_day, run_at, snapshot) values (?, ?, now(), cast(? as jsonb))
+                on conflict (account) do update set last_day = excluded.last_day, run_at = excluded.run_at,
+                                                    snapshot = excluded.snapshot
+                """, account, lastDay, json);
+    }
+
     void saveRun(String account, LocalDate lastDay, String codeVersion, String report, boolean late) {
         jdbc.update("insert into paper_run (account, last_day, code_version, report, late) values (?, ?, ?, ?, ?)",
                 account, lastDay, codeVersion, report, late);

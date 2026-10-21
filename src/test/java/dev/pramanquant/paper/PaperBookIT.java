@@ -24,6 +24,7 @@ class PaperBookIT {
 
     @BeforeEach
     void clean() {
+        jdbc.update("delete from paper_snapshot");
         jdbc.update("delete from paper_run");
         jdbc.update("delete from paper_pick");
         jdbc.update("delete from paper_account");

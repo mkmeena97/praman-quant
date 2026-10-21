@@ -37,8 +37,34 @@ public final class ResultsSurpriseStrategy implements Strategy {
         return FAMILY + "-surprise" + surprisePct + "-hold" + holdingDays;
     }
 
+    /**
+     * One results event measured at the close of its second tradable session: the stock's move since the last
+     * close before the news, and the average universe stock's move over the same days (fractions, 0.05 = 5%).
+     */
+    public record Surprise(String symbol, int lastCloseBefore, int firstSession, double move, double average) {
+
+        public double surprise() {
+            return move - average;
+        }
+    }
+
     @Override
     public List<Signal> signals(MarketView view) {
+        List<Signal> out = new ArrayList<>();
+        for (Surprise m : measure(view)) {
+            if (m.surprise() * 100 > surprisePct) {
+                out.add(new Signal(m.symbol(), Horizon.SWING, name(), holdingDays, m.surprise()));
+            }
+        }
+        out.sort(Comparator.comparingDouble(Signal::score).reversed().thenComparing(Signal::symbol));
+        return out;
+    }
+
+    /**
+     * Every universe stock whose results' first tradable session was yesterday and that traded today, with its
+     * move and the universe average (whether or not it beats the threshold). Used by the rule and to explain a pick.
+     */
+    public static List<Surprise> measure(MarketView view) {
         // Today is the second session after the news: the first one was yesterday.
         List<ResultsEvent> events = view.resultsFirstTradedSessionsAgo(1);
         if (events.isEmpty()) {
@@ -46,7 +72,7 @@ public final class ResultsSurpriseStrategy implements Strategy {
         }
         int today = view.dayIndex();
         Map<Integer, Double> averageSince = new HashMap<>();
-        List<Signal> out = new ArrayList<>();
+        List<Surprise> out = new ArrayList<>();
         for (ResultsEvent e : events) {
             if (!view.universe().contains(e.symbol())) {
                 continue;
@@ -60,12 +86,10 @@ public final class ResultsSurpriseStrategy implements Strategy {
                 continue;
             }
             double average = averageSince.computeIfAbsent(e.lastCloseBefore(), from -> universeAverage(view, from, today));
-            double surprise = move - average;
-            if (!Double.isNaN(surprise) && surprise * 100 > surprisePct) {
-                out.add(new Signal(e.symbol(), Horizon.SWING, name(), holdingDays, surprise));
+            if (!Double.isNaN(average)) {
+                out.add(new Surprise(e.symbol(), e.lastCloseBefore(), e.firstSession(), move, average));
             }
         }
-        out.sort(Comparator.comparingDouble(Signal::score).reversed().thenComparing(Signal::symbol));
         return out;
     }
 
