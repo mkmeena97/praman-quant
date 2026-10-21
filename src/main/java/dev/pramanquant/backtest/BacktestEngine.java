@@ -309,7 +309,9 @@ public final class BacktestEngine {
             for (Position p : open) {
                 openRisk = openRisk.plus(p.lossAtStop);
                 taken.add(p.symbol);
-                holding.add(p.symbol);
+                if (p.exitAtNextOpen == null) {
+                    holding.add(p.symbol);   // a position sold at the next open no longer counts for correlation
+                }
             }
             int positions = open.size();
             for (Signal sig : proposed) {
@@ -337,8 +339,9 @@ public final class BacktestEngine {
                     continue;
                 }
                 BigDecimal factor = allowed.sizeFactor();
+                // At most half size: a drawdown brake and a correlated holding do not compound to a quarter
                 if (guard.enabled() && correlatedWithHeld(view, sig.symbol(), holding, returns)) {
-                    factor = factor.multiply(new BigDecimal("0.5"));
+                    factor = factor.min(new BigDecimal("0.5"));
                 }
                 Sizing size = sizer.size(new SizingRequest(plan, equityNow, freeCash, openRisk, positions,
                         h.averageTradedValue(20), factor));

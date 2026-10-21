@@ -66,8 +66,8 @@ class PaperSnapshotTest {
         // 50 shares bought at 200 (Rs 10,000, charges 35.48) and sold at 220 (Rs 11,000, charges 58.61)
         assertThat(json).contains("\"symbol\":\"AAA\",\"rule\":\"results\",\"why\":\"Results beat the average by 7.2%\","
                 + "\"recorded\":true,\"buyOn\":\"2026-10-06\",\"quantity\":50,\"entryLow\":197.00,\"entryHigh\":200.00,"
-                + "\"invest\":10000.00,\"investPctCapital\":20.0,\"stop\":190.00,\"target\":220.00,\"holdDays\":60");
-        assertThat(json).contains("\"lossAtStop\":540.00,\"lossPctCapital\":1.08,\"profitAtTarget\":905.91,"
+                + "\"invest\":10000.00,\"investPctAccount\":19.73,\"stop\":190.00,\"target\":220.00,\"holdDays\":60");
+        assertThat(json).contains("\"lossAtStop\":540.00,\"lossPctAccount\":1.07,\"profitAtTarget\":905.91,"
                 + "\"profitPctPosition\":9.03");
     }
 

@@ -114,9 +114,9 @@ function ticket(p, s) {
         ${p.recorded ? `<span class="flag ok">Recorded</span>` : `<span class="flag bad">Not recorded</span>`}</div>
       <p class="action">Buy <b class="num">${p.quantity}</b> shares at the open on ${day(p.buyOn, false)}, only if the opening price is between ${rs(p.entryLow)} and ${rs(p.entryHigh)}.</p>
       <dl class="facts">
-        <dt>Money needed</dt><dd class="num">about ${rs0(p.invest)} <span class="muted">(${p.investPctCapital}% of the account)</span></dd>
+        <dt>Money needed</dt><dd class="num">about ${rs0(p.invest)} <span class="muted">(${p.investPctAccount}% of the account)</span></dd>
         <dt>If it reaches the target</dt><dd class="num gain">sell at ${rs(p.target)}: about ${signed(p.profitAtTarget)} after charges (${pct(p.profitPctPosition)})</dd>
-        <dt>If it falls to the stop</dt><dd class="num loss">sell at ${rs(p.stop)}: about −${rs(p.lossAtStop)} after charges (${p.lossPctCapital}% of the account)</dd>
+        <dt>If it falls to the stop</dt><dd class="num loss">sell at ${rs(p.stop)}: about −${rs(p.lossAtStop)} after charges (${p.lossPctAccount}% of the account)</dd>
         <dt>Otherwise</dt><dd>sell at the open after ${p.holdDays} trading days (about ${day(p.sellByAbout)})</dd>
         <dt>Skip it if</dt><dd>it opens above ${rs(p.entryHigh)} or at or below ${rs(p.stop)}. Never chase a gap.</dd>
       </dl>

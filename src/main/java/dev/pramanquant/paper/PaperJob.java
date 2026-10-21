@@ -91,6 +91,7 @@ class PaperJob implements ApplicationRunner {
     public void run(ApplicationArguments args) {
         MarketData data = loader.load();
         boolean first = true;
+        boolean failed = false;
         for (String name : accountName.split("[,;+]")) {
             if (name.isBlank()) {
                 continue;
@@ -100,7 +101,16 @@ class PaperJob implements ApplicationRunner {
                 log.info("Paper: ----------------------------------------------------------------");
             }
             first = false;
-            runAccount(name.trim(), data);
+            try {
+                runAccount(name.trim(), data);
+            } catch (RuntimeException e) {
+                // One account failing must not stop the others; the run still ends with an error
+                log.error("Paper account '{}' failed: {}", name.trim(), e.toString(), e);
+                failed = true;
+            }
+        }
+        if (failed) {
+            throw new IllegalStateException("a paper account failed; see the error above");
         }
     }
 
@@ -163,19 +173,21 @@ class PaperJob implements ApplicationRunner {
         lines.forEach(l -> log.info("Paper: {}", l));
         if (fresh) {
             book.saveRun(account.name(), lastDay, codeVersion, String.join("\n", lines), late);
+            // One alert per account and day: the first run of the day, the one whose picks stand
+            PaperAlert.send(PaperAlert.text(account, lastDay, r.nextSession(), !late, check));
         }
 
-        // The dashboard's view of the account after this run (replaced on every run)
-        Set<String> issuedSymbols = issuedToday.stream().map(IssuedPick::symbol).collect(Collectors.toSet());
-        Map<String, String> why = explanations(variant, view, data.calendar());
-        String snapshot = PaperSnapshot.build(new PaperSnapshot.Context(account, description(variant), lastDay,
-                OffsetDateTime.now(ZoneId.of("Asia/Kolkata")), !firstRunLate, issuedSymbols, check,
-                s -> view.history(s).map(h -> Money.of(h.lastClose())).orElse(null), loader.indexCloses("Nifty 50"),
-                s -> why.getOrDefault(s, "The rule " + variant.id() + " proposed it."), costs), r);
-        book.saveSnapshot(account.name(), lastDay, snapshot);
-        // One alert per account and day: the first run of the day, the one whose picks stand
-        if (fresh) {
-            PaperAlert.send(PaperAlert.text(account, lastDay, r.nextSession(), !late, check));
+        // The dashboard's view (replaced on every run). Display only: a failure here never affects the picks.
+        try {
+            Set<String> issuedSymbols = issuedToday.stream().map(IssuedPick::symbol).collect(Collectors.toSet());
+            Map<String, String> why = explanations(variant, view, data.calendar());
+            String snapshot = PaperSnapshot.build(new PaperSnapshot.Context(account, description(variant), lastDay,
+                    OffsetDateTime.now(ZoneId.of("Asia/Kolkata")), !firstRunLate, issuedSymbols, check,
+                    s -> view.history(s).map(h -> Money.of(h.lastClose())).orElse(null), loader.indexCloses("Nifty 50"),
+                    s -> why.getOrDefault(s, "The rule " + variant.id() + " proposed it."), costs), r);
+            book.saveSnapshot(account.name(), lastDay, snapshot);
+        } catch (RuntimeException e) {
+            log.warn("Dashboard snapshot for '{}' not saved: {}", account.name(), e.toString());
         }
     }
 

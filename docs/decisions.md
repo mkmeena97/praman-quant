@@ -396,3 +396,16 @@ look-ahead check covers them.
 - The bot token and chat id are read from the environment variables PRAMAN_TELEGRAM_TOKEN and PRAMAN_TELEGRAM_CHAT
   only; without them nothing is sent. A failed send is logged (never the token) and never stops the run.
   `pq.bat -TelegramTest` checks the setup.
+
+## Review of the risk engine (21 Oct 2026)
+
+An independent read of the money paths found no position sized wrongly, and these gaps, now fixed:
+- The kill switch's 10% is measured from the highest equity ever; a drawdown-brake pause resets only the brake's own
+  peak. Before, repeated 8% brake pauses could walk an account far below its high without tripping the kill switch.
+- A drawdown brake and a correlated holding no longer compound to quarter size: the result is at most half size.
+- A position already due to be sold at the next open no longer counts for the correlation check.
+- `-Today` with two accounts: one account failing no longer stops the other (the run still ends with an error);
+  the Telegram alert is sent right after the day's picks are recorded, and the dashboard snapshot can no longer
+  stop either.
+- Card percentages are of the account's value now (the base the sizer used), not of the starting capital.
+- A failed Telegram send logs only the HTTP status, never a response body that could echo the token.

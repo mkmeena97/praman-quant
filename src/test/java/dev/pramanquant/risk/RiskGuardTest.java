@@ -93,7 +93,7 @@ class RiskGuardTest {
         for (int d = 1; d <= 9; d++) {
             run.atClose(d, rs(String.valueOf(100000 - 1000 * d)), new RiskGuard.Market(Trend.BEARISH, 30));
         }
-        assertThat(run.atClose(10, rs("90000"), CALM).blockedBy()).startsWith("kill switch (10.0% below the peak)");
+        assertThat(run.atClose(10, rs("90000"), CALM).blockedBy()).startsWith("kill switch (10.0% below the highest value)");
     }
 
     @Test
@@ -127,5 +127,19 @@ class RiskGuardTest {
         assertThat(RiskGuard.correlation(a, b)).isCloseTo(1.0, org.assertj.core.data.Offset.offset(1e-9));
         assertThat(RiskGuard.correlation(a, c)).isCloseTo(-1.0, org.assertj.core.data.Offset.offset(1e-9));
         assertThat(RiskGuard.correlation(new double[5], new double[5])).isNaN();
+    }
+
+    @Test
+    void brakePausesCannotWalkTheAccountPastTheKillSwitch() {
+        run.atClose(0, rs("100000"), CALM);
+        run.atClose(1, rs("98500"), CALM);
+        run.atClose(2, rs("97000"), CALM);
+        run.atClose(3, rs("95500"), CALM);
+        run.atClose(4, rs("94000"), CALM);
+        assertThat(run.atClose(5, rs("92000"), CALM).blockedBy()).startsWith("drawdown brake");
+        assertThat(run.atClose(25, rs("92000"), CALM).blocked()).isFalse();   // pause over, peak now 92,000
+        run.atClose(26, rs("91000"), CALM);
+        // 1.1% below the new peak, but 10% below the highest value ever
+        assertThat(run.atClose(27, rs("90000"), CALM).blockedBy()).startsWith("kill switch (10.0% below the highest");
     }
 }

@@ -21,7 +21,8 @@ import java.math.BigDecimal;
  * <li>drawdown brake 1: equity drawdown-halve-pct below its peak: every new position at half size.</li>
  * </ol>
  * A pause ends with the peak reset to the equity at that time and the losing streak cleared; in a backtest this
- * stands in for the roadmap's manual review. One guard is made per run ({@link #start()}).
+ * stands in for the roadmap's manual review. The kill switch's 10% is measured from the highest equity ever, which
+ * only the end of a kill-switch pause resets, so repeated brake pauses cannot walk the account down past it. One guard is made per run ({@link #start()}).
  */
 public final class RiskGuard {
 
@@ -65,6 +66,8 @@ public final class RiskGuard {
     /** The guard's state through one run. */
     public final class Run {
         private Money peak;
+        // The kill switch measures from the highest equity ever, which a brake pause never resets
+        private Money highWater;
         private Money previousClose;
         private int lossesInARow;
         private int pausedUntil = -1;
@@ -89,22 +92,29 @@ public final class RiskGuard {
             if (pausedUntil >= 0 && day >= pausedUntil) {
                 pausedUntil = -1;
                 pauseReason = null;
-                killSwitchOn = false;
                 peak = equity;
                 lossesInARow = 0;
+                if (killSwitchOn) {
+                    highWater = equity;   // only the review after a kill switch starts the count afresh
+                }
+                killSwitchOn = false;
             }
             if (peak == null || equity.compareTo(peak) > 0) {
                 peak = equity;
             }
+            if (highWater == null || equity.compareTo(highWater) > 0) {
+                highWater = equity;
+            }
             double drawdown = fallPct(peak, equity);
-            boolean kill = drawdown >= risk.killSwitchDrawdownPct().doubleValue()
+            double fromHigh = fallPct(highWater, equity);
+            boolean kill = fromHigh >= risk.killSwitchDrawdownPct().doubleValue()
                     || lossesInARow >= risk.killSwitchConsecutiveLosses();
             // The kill switch also trips during a drawdown-brake pause, and then replaces it
             if (kill && !killSwitchOn) {
                 killSwitchOn = true;
                 return pause(day, guard.killSwitchPauseDays(), "kill switch ("
-                        + (drawdown >= risk.killSwitchDrawdownPct().doubleValue()
-                                ? String.format("%.1f%% below the peak", drawdown)
+                        + (fromHigh >= risk.killSwitchDrawdownPct().doubleValue()
+                                ? String.format("%.1f%% below the highest value", fromHigh)
                                 : lossesInARow + " losing trades in a row")
                         + "): no new trades for " + guard.killSwitchPauseDays() + " trading days");
             }

@@ -38,9 +38,11 @@ final class PaperSnapshot {
         LocalDate next = PaperReport.addWeekdays(c.lastDay(), 1);
         BigDecimal capital = a.capital().amount();
 
+        // Percentages on a card are of the account's value now, the same base the sizer used
+        BigDecimal accountNow = r.equity().get(r.equity().size() - 1).equity().amount();
         Json.Arr picks = Json.arr();
         for (BacktestResult.Order o : r.nextSession()) {
-            picks.add(card(c, o, next, capital));
+            picks.add(card(c, o, next, accountNow));
         }
 
         Json.Arr holdings = Json.arr();
@@ -114,7 +116,7 @@ final class PaperSnapshot {
     }
 
     /** One pick as the roadmap's recommendation card: what to do, why, what it can make and what it can lose. */
-    private static Json.Obj card(Context c, BacktestResult.Order o, LocalDate next, BigDecimal capital) {
+    private static Json.Obj card(Context c, BacktestResult.Order o, LocalDate next, BigDecimal accountNow) {
         TradePlan p = o.plan();
         long q = o.quantity();
         // Worst allowed entry: the top of the range, with slippage; the target and stop are sold with slippage too
@@ -128,12 +130,12 @@ final class PaperSnapshot {
                 .put("recorded", c.recordedToday() && c.issuedToday().contains(p.symbol()))
                 .put("buyOn", next).put("quantity", q).put("entryLow", p.entryLow()).put("entryHigh", p.entryHigh())
                 .put("invest", p.entryHigh().times(q))
-                .put("investPctCapital", round2(100 * p.entryHigh().times(q).amount().doubleValue()
-                        / capital.doubleValue()))
+                .put("investPctAccount", round2(100 * p.entryHigh().times(q).amount().doubleValue()
+                        / accountNow.doubleValue()))
                 .put("stop", p.stop()).put("target", p.target())
                 .put("holdDays", p.maxHoldingDays()).put("sellByAbout", PaperReport.addWeekdays(next, p.maxHoldingDays()))
                 .put("lossAtStop", o.lossAtStop())
-                .put("lossPctCapital", round2(100 * o.lossAtStop().amount().doubleValue() / capital.doubleValue()))
+                .put("lossPctAccount", round2(100 * o.lossAtStop().amount().doubleValue() / accountNow.doubleValue()))
                 .put("profitAtTarget", profit)
                 .put("profitPctPosition", round2(100 * profit.amount().doubleValue()
                         / bought.plus(buyCharges).amount().doubleValue()));

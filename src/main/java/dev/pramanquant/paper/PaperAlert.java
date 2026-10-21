@@ -78,8 +78,8 @@ final class PaperAlert {
             HttpResponse<String> r = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build()
                     .send(req, HttpResponse.BodyHandlers.ofString());
             if (r.statusCode() / 100 != 2) {
-                // The response never contains the token, so it is safe to log
-                log.warn("Telegram alert not sent: HTTP {} {}", r.statusCode(), r.body());
+                // Only the status: a proxy's error page could echo the request address, which holds the token
+                log.warn("Telegram alert not sent: HTTP {} (check the token and the chat id)", r.statusCode());
                 return false;
             }
             log.info("Telegram alert sent.");
