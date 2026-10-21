@@ -47,6 +47,11 @@ public final class MarketView {
         return data.niftyUpTo(today);
     }
 
+    /** Percentage of this month's universe stocks closing above their 200-day average today (NaN if unknown). */
+    public double breadthPct() {
+        return data.breadthPct(today);
+    }
+
     /** This month's tradable universe. */
     public Set<String> universe() {
         return data.universe(today);

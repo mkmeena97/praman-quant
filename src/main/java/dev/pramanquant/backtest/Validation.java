@@ -7,6 +7,7 @@ import dev.pramanquant.money.Money;
 import dev.pramanquant.plan.Planner;
 import dev.pramanquant.regime.Regime;
 import dev.pramanquant.regime.RegimeClassifier;
+import dev.pramanquant.risk.RiskGuard;
 import dev.pramanquant.risk.Sizer;
 import dev.pramanquant.strategy.StrategyCatalog;
 import dev.pramanquant.strategy.StrategyCatalog.Variant;
@@ -74,8 +75,16 @@ public final class Validation {
     private final PromotionProperties gate;
     private Regime[] regimes;
 
+    private final RiskGuard guard;
+
     public Validation(MarketData data, Planner planner, Sizer sizer, CostModel costs, EngineRules rules,
             Money capital, NavigableMap<LocalDate, BigDecimal> nifty, PromotionProperties gate) {
+        this(data, planner, sizer, costs, rules, capital, nifty, gate, RiskGuard.OFF);
+    }
+
+    public Validation(MarketData data, Planner planner, Sizer sizer, CostModel costs, EngineRules rules,
+            Money capital, NavigableMap<LocalDate, BigDecimal> nifty, PromotionProperties gate, RiskGuard guard) {
+        this.guard = guard;
         this.data = data;
         this.planner = planner;
         this.sizer = sizer;
@@ -88,8 +97,8 @@ public final class Validation {
 
     public Run run(Variant v, String purpose, LocalDate from, LocalDate to) {
         BacktestSettings settings = new BacktestSettings(from, to, capital);
-        BacktestResult r = new BacktestEngine(data, StrategyCatalog.create(v), planner, sizer, costs, rules)
-                .run(settings);
+        BacktestResult r = new BacktestEngine(data, StrategyCatalog.create(v), planner, sizer, costs, rules,
+                guard).run(settings);
         return new Run(v, purpose, from, to, r, BacktestMetrics.of(settings, r, nifty), Stats.dailyReturns(r.equity()));
     }
 

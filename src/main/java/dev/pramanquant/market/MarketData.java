@@ -206,6 +206,49 @@ public final class MarketData {
         return a;
     }
 
+    private double[] breadth;
+
+    /**
+     * Market breadth at the close of calendar day c: the percentage of that month's universe stocks that traded
+     * that day and have 200 bars, whose close is above their own 200-day average (split-adjusted). NaN if no
+     * stock qualifies. Uses only bars up to day c. Worked out once for all days on first use.
+     */
+    public synchronized double breadthPct(int c) {
+        if (breadth == null) {
+            int n = calendar.size();
+            int[] above = new int[n];
+            int[] counted = new int[n];
+            for (SymbolSeries s : series.values()) {
+                double sum = 0;
+                for (int b = 0; b < s.bars(); b++) {
+                    sum += s.close[b] * s.factor[b];
+                    if (b >= BREADTH_DAYS) {
+                        sum -= s.close[b - BREADTH_DAYS] * s.factor[b - BREADTH_DAYS];
+                    }
+                    if (b < BREADTH_DAYS - 1) {
+                        continue;
+                    }
+                    int day = s.cal[b];
+                    if (!universe(day).contains(s.symbol())) {
+                        continue;
+                    }
+                    counted[day]++;
+                    if (s.close[b] * s.factor[b] > sum / BREADTH_DAYS) {
+                        above[day]++;
+                    }
+                }
+            }
+            double[] out = new double[n];
+            for (int d = 0; d < n; d++) {
+                out[d] = counted[d] == 0 ? Double.NaN : 100.0 * above[d] / counted[d];
+            }
+            breadth = out;
+        }
+        return c < 0 || c >= breadth.length ? Double.NaN : breadth[c];
+    }
+
+    static final int BREADTH_DAYS = 200;
+
     /** The point-in-time view at the close of calendar day c. */
     public MarketView viewAt(int c) {
         return new MarketView(this, c);

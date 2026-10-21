@@ -363,3 +363,27 @@ look-ahead check covers them.
   without changing the API.
 - **Bound to 127.0.0.1** (no login), and batch runs keep `web-application-type=none`, so `-Today` works while the
   dashboard is open.
+
+## Portfolio brakes and market filters (21 Oct 2026, risk.yaml version 3)
+
+- **Enforced now** (`risk.RiskGuard`, checked at each close before any new trade; it can only block or halve new
+  trades, never enlarge one, and never sells what is held): the kill switch (10% below the peak, or 6 losing trades
+  in a row: no new trades for 60 trading days), drawdown brake 2 (8%: no new trades for 20 trading days), the daily
+  brake (equity down 2% since the previous close: none that day), the market filters (no new longs while the Nifty
+  is in a falling trend, i.e. below its 200-day average with the 50-day below the 200-day; none while under 40% of
+  universe stocks are above their own 200-day average), drawdown brake 1 (5%: half size), and the correlated-pair
+  rule (a candidate whose last 60 daily returns correlate above 0.7 with a stock held or chosen that day is bought
+  at half size). Half sizes are applied inside the sizer, so the charges and open-risk checks judge the final
+  quantity.
+- **A pause ends by itself in a backtest**: the roadmap says "review required" / "locked until a manual review";
+  a backtest cannot hold a review, so after the pause the peak is reset to the equity at that time and the losing
+  streak is cleared. The pause lengths are in risk.yaml (`praman.guard`).
+- **Not yet enforced:** the 40% sector cap (no sector data yet) and the India VIX half-size rule (VIX history not
+  loaded yet). Both stay in the config as limits to add.
+- **Look-ahead:** breadth and trend at a day use only bars up to that day; a test checks they are identical on data
+  cut at that day.
+- **Counting trials honestly:** the same rule under the brakes behaves differently, so validations now log each
+  variant with " +brakes(risk v3)" appended; the deflated Sharpe counts those as new trials.
+- **Paper accounts keep their rules:** 'main' was opened without the brakes (risk_version 0, V18) and stays that
+  way, so its replay keeps matching what it wrote down. `-Today` now also runs a second account, 'brakes', opened on
+  its first run with the brakes on. Running both side by side shows what the brakes change, on live data.

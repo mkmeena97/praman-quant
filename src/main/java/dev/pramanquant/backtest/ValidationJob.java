@@ -4,6 +4,7 @@ import dev.pramanquant.config.ConfigHasher;
 import dev.pramanquant.config.CostProperties;
 import dev.pramanquant.config.PlanProperties;
 import dev.pramanquant.config.PromotionProperties;
+import dev.pramanquant.config.GuardProperties;
 import dev.pramanquant.config.RiskProperties;
 import dev.pramanquant.costs.CostModel;
 import dev.pramanquant.data.BatchFailures;
@@ -12,6 +13,7 @@ import dev.pramanquant.market.MarketDataLoader;
 import dev.pramanquant.money.Money;
 import dev.pramanquant.plan.TradePlanner;
 import dev.pramanquant.risk.PositionSizer;
+import dev.pramanquant.risk.RiskGuard;
 import dev.pramanquant.strategy.StrategyCatalog;
 import dev.pramanquant.strategy.StrategyCatalog.Variant;
 import java.time.LocalDate;
@@ -49,6 +51,7 @@ class ValidationJob implements ApplicationRunner {
     private final CostModel costs;
     private final PlanProperties plans;
     private final RiskProperties risk;
+    private final GuardProperties guardProps;
     private final PromotionProperties promotion;
     private final String family;
     private final LocalDate from;
@@ -60,7 +63,7 @@ class ValidationJob implements ApplicationRunner {
 
     ValidationJob(MarketDataLoader loader, BacktestRunStore store, VariantLog variants, ConfigHasher hasher,
             BatchFailures failures, CostProperties costProps, PlanProperties plans, RiskProperties risk,
-            PromotionProperties promotion,
+            GuardProperties guardProps, PromotionProperties promotion,
             @Value("${praman.validate.run}") String family,
             @Value("${praman.validate.from:2016-04-01}") LocalDate from,
             @Value("${praman.validate.to:9999-12-31}") LocalDate to,
@@ -77,6 +80,7 @@ class ValidationJob implements ApplicationRunner {
         this.costs = CostModel.select(costProps, broker);
         this.plans = plans;
         this.risk = risk;
+        this.guardProps = guardProps;
         this.promotion = promotion;
         this.family = family;
         this.from = from;
@@ -130,7 +134,7 @@ class ValidationJob implements ApplicationRunner {
 
         Validation v = new Validation(data, new TradePlanner(plans), new PositionSizer(risk, costs), costs,
                 new EngineRules(risk.maxOrderPctOfDailyTradedValue(), 20), capital, loader.indexCloses("Nifty 50"),
-                promotion);
+                promotion, new RiskGuard(risk, guardProps));
         List<Validation.Run> all = new ArrayList<>();
         Validation.Run baseRun = v.run(base, "base", from, end);
         all.add(baseRun);
@@ -148,7 +152,7 @@ class ValidationJob implements ApplicationRunner {
             all.addAll(w.candidates());
             all.add(w.test());
         });
-        all.forEach(r -> variants.log(id, r));
+        all.forEach(r -> variants.log(id, r, " +brakes(risk v" + risk.version() + ")"));
         int trials = variants.distinctVariants(family);
         List<Validation.Run> comparable = new ArrayList<>(grid);
         comparable.add(baseRun);

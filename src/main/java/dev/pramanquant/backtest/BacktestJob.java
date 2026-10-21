@@ -3,6 +3,7 @@ package dev.pramanquant.backtest;
 import dev.pramanquant.config.ConfigHasher;
 import dev.pramanquant.config.CostProperties;
 import dev.pramanquant.config.PlanProperties;
+import dev.pramanquant.config.GuardProperties;
 import dev.pramanquant.config.RiskProperties;
 import dev.pramanquant.config.UniverseProperties;
 import dev.pramanquant.costs.CostModel;
@@ -11,6 +12,7 @@ import dev.pramanquant.market.MarketDataLoader;
 import dev.pramanquant.money.Money;
 import dev.pramanquant.plan.TradePlanner;
 import dev.pramanquant.risk.PositionSizer;
+import dev.pramanquant.risk.RiskGuard;
 import dev.pramanquant.strategy.StrategyCatalog;
 import dev.pramanquant.strategy.Strategy;
 import java.io.IOException;
@@ -50,6 +52,7 @@ class BacktestJob implements ApplicationRunner {
     private final CostProperties costProps;
     private final PlanProperties plans;
     private final RiskProperties risk;
+    private final GuardProperties guardProps;
     private final UniverseProperties universe;
     private final String strategyName;
     private final LocalDate from;
@@ -59,7 +62,8 @@ class BacktestJob implements ApplicationRunner {
     private final String codeVersion;
 
     BacktestJob(MarketDataLoader loader, BacktestRunStore store, ConfigHasher hasher,
-            CostProperties costProps, PlanProperties plans, RiskProperties risk, UniverseProperties universe,
+            CostProperties costProps, PlanProperties plans, RiskProperties risk, GuardProperties guardProps,
+            UniverseProperties universe,
             @Value("${praman.backtest.run}") String strategyName,
             @Value("${praman.backtest.from:2016-04-01}") LocalDate from,
             @Value("${praman.backtest.to:9999-12-31}") LocalDate to,
@@ -74,6 +78,7 @@ class BacktestJob implements ApplicationRunner {
         this.costProps = costProps;
         this.plans = plans;
         this.risk = risk;
+        this.guardProps = guardProps;
         this.universe = universe;
         this.strategyName = strategyName;
         this.from = from;
@@ -108,7 +113,8 @@ class BacktestJob implements ApplicationRunner {
         long t0 = System.currentTimeMillis();
         BacktestResult result = new BacktestEngine(data, strategy, new TradePlanner(plans),
                 new PositionSizer(risk, costs), costs,
-                new EngineRules(risk.maxOrderPctOfDailyTradedValue(), 20)).run(settings);
+                new EngineRules(risk.maxOrderPctOfDailyTradedValue(), 20), new RiskGuard(risk, guardProps))
+                .run(settings);
         log.info("Backtest finished in {} s", (System.currentTimeMillis() - t0) / 1000);
 
         BacktestMetrics metrics = BacktestMetrics.of(settings, result, loader.indexCloses("Nifty 50"));

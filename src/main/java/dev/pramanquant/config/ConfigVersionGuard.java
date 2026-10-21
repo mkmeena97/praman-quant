@@ -14,7 +14,7 @@ import org.springframework.stereotype.Component;
 @Component
 /** Runs before any batch job (order 100), so a job can never start on changed, un-versioned config. */
 @Order(0)
-@EnableConfigurationProperties({RiskProperties.class, CostProperties.class, UniverseProperties.class, PlanProperties.class,
+@EnableConfigurationProperties({RiskProperties.class, GuardProperties.class, CostProperties.class, UniverseProperties.class, PlanProperties.class,
         PromotionProperties.class})
 public class ConfigVersionGuard implements ApplicationRunner {
 

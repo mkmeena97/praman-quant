@@ -17,6 +17,7 @@
   scripts\pq.bat -Filings                          # NSE filings (announcements, insider trades, results) for the test range
   scripts\pq.bat -Filings -Full                    # the same from 2016 (a few hours the first time, resumable)
   scripts\pq.bat -Today                            # daily: update all data, then today's paper picks (run after 7 pm)
+                                                   # accounts 'main' (as opened, no portfolio brakes) and 'brakes' (with them)
   scripts\pq.bat -Ui                               # dashboard in your browser (http://127.0.0.1:8080); keep the window open
   scripts\pq.bat -EventStudy                       # event studies (promoter buying, results surprise) and gaps in NSE's lists
 
@@ -42,7 +43,7 @@ param(
     [switch]$EventStudy,
     [switch]$Today,
     [switch]$Ui,
-    [string]$Account = 'main',
+    [string]$Account = 'main+brakes',
     [string]$Strategy = 'breakout-55d',
     [string]$Capital = '50000',
     [string]$Broker = ''

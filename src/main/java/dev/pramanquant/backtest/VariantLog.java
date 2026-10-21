@@ -27,13 +27,17 @@ class VariantLog {
         jdbc.update("update validation_run set verdict = ?, report = ? where id = ?", verdict, report, id);
     }
 
-    void log(long validationId, Validation.Run r) {
+    /**
+     * @param ruleSet appended to the variant's name ("" for none): the same rule under other portfolio rules is
+     *     another trial, so it is counted separately by {@link #distinctVariants}
+     */
+    void log(long validationId, Validation.Run r, String ruleSet) {
         BacktestMetrics m = r.metrics();
         jdbc.update("""
                 insert into strategy_variant (validation_id, family, variant, purpose, date_from, date_to, trades,
                     total_return_pct, sharpe, daily_sharpe, profit_factor)
                 values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """, validationId, r.variant().family(), r.variant().id(), r.purpose(), Date.valueOf(r.from()),
+                """, validationId, r.variant().family(), r.variant().id() + ruleSet, r.purpose(), Date.valueOf(r.from()),
                 Date.valueOf(r.to()), m.closedTrades(), round(m.totalReturnPct(), 2), round(r.sharpe(), 4),
                 round(r.dailySharpe(), 6), m.profitFactor());
     }

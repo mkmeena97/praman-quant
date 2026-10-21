@@ -20,16 +20,17 @@ class PaperBook {
     }
 
     Optional<PaperAccount> account(String name) {
-        return jdbc.query("select name, family, variant, params, capital, broker, start_date, code_version"
-                + " from paper_account where name = ?", (rs, i) -> new PaperAccount(rs.getString(1), rs.getString(2),
-                rs.getString(3), rs.getString(4), Money.of(rs.getBigDecimal(5)), rs.getString(6),
-                rs.getDate(7).toLocalDate(), rs.getString(8)), name).stream().findFirst();
+        return jdbc.query("select name, family, variant, params, capital, broker, start_date, code_version,"
+                + " risk_version from paper_account where name = ?", (rs, i) -> new PaperAccount(rs.getString(1),
+                rs.getString(2), rs.getString(3), rs.getString(4), Money.of(rs.getBigDecimal(5)), rs.getString(6),
+                rs.getDate(7).toLocalDate(), rs.getString(8), rs.getInt(9)), name).stream().findFirst();
     }
 
     void open(PaperAccount a) {
         jdbc.update("insert into paper_account (name, family, variant, params, capital, broker, start_date,"
-                + " code_version) values (?, ?, ?, ?, ?, ?, ?, ?)", a.name(), a.family(), a.variant(), a.params(),
-                a.capital().amount(), a.broker(), a.startDate(), a.codeVersion());
+                + " code_version, risk_version) values (?, ?, ?, ?, ?, ?, ?, ?, ?)", a.name(), a.family(),
+                a.variant(), a.params(), a.capital().amount(), a.broker(), a.startDate(), a.codeVersion(),
+                a.riskVersion());
     }
 
     /** Writes the picks unless picks were already issued for that day: the first issue stands. */

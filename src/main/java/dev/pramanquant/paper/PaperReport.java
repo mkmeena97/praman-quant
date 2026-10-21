@@ -70,6 +70,7 @@ final class PaperReport {
         out.add("PAPER TRADING, account '" + a.name() + "': " + a.variant() + ", " + rs(a.capital()) + ", charges of "
                 + a.broker() + ", started " + a.startDate() + ". No real money.");
         out.add("Rule: " + description);
+        out.add("Portfolio rules: " + a.riskRules() + ".");
         out.add("");
         LocalDate next = addWeekdays(lastDay, 1);
         out.add("1. Picks for the next trading session after the close of " + lastDay + " (" + next.getDayOfWeek()

@@ -102,7 +102,7 @@ function figures(s) {
     <div><dt>Open positions</dt><dd>${m.openPositions}</dd></div>
     <div><dt>Closed trades won</dt><dd>${m.won} of ${m.closedTrades}</dd></div>
   </dl>
-  <p class="small muted">Paper account '${esc(s.account.name)}': ${esc(s.account.variant)}, started with ${rs0(s.account.capital)}, ${esc(s.account.broker)} charges.</p>`;
+  <p class="small muted">Paper account '${esc(s.account.name)}': ${esc(s.account.variant)}, started with ${rs0(s.account.capital)}, ${esc(s.account.broker)} charges${s.account.riskRules ? "; " + esc(s.account.riskRules) : ""}.</p>`;
 }
 
 // One pick as an order ticket: the price ladder shows where the stop, the buy range and the target sit.

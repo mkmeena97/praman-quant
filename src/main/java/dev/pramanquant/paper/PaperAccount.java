@@ -7,9 +7,29 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.stream.Collectors;
 
-/** A paper account: one rule variant, its capital and broker, fixed when the account is opened. */
+/**
+ * A paper account: one rule variant, its capital and broker, fixed when the account is opened.
+ *
+ * @param riskVersion 0: per-trade limits only, no portfolio brakes (accounts opened before the brakes existed);
+ *     otherwise the risk.yaml version whose brakes and market filters the account uses
+ */
 record PaperAccount(String name, String family, String variant, String params, Money capital, String broker,
-        LocalDate startDate, String codeVersion) {
+        LocalDate startDate, String codeVersion, int riskVersion) {
+
+    PaperAccount(String name, String family, String variant, String params, Money capital, String broker,
+            LocalDate startDate, String codeVersion) {
+        this(name, family, variant, params, capital, broker, startDate, codeVersion, 0);
+    }
+
+    boolean brakes() {
+        return riskVersion > 0;
+    }
+
+    /** The portfolio rules in plain words. */
+    String riskRules() {
+        return brakes() ? "portfolio brakes and market filters on (risk rules version " + riskVersion + ")"
+                : "per-trade limits only, no portfolio brakes (the rules it was opened with)";
+    }
 
     /** "hold=60.0;surprise=5.0": how the variant's parameters are stored. */
     static String params(Variant v) {

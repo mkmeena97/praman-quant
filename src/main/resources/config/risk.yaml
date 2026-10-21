@@ -4,7 +4,7 @@
 # file changes while the version stays the same.
 praman:
   risk:
-    version: 2
+    version: 3
     profile: moderate
     max-loss-per-trade-pct: 0.75
     max-capital-per-stock-pct: 25
@@ -25,3 +25,12 @@ praman:
     # refused. Such a position is too small to pay for itself; this is the cost side of the roadmap's
     # expected-value check, which adds the win probability in phase 3.
     max-charges-to-loss-pct: 25
+
+  # Version 3: the portfolio brakes and market filters (roadmap "Risk engine" and "Market regime filter").
+  # Thresholds above (daily-loss-brake-pct, drawdown-*, kill-switch-*, correlation-*) are now enforced; this
+  # section says what happens after a brake trips. max-sector-pct is not enforced yet: there is no sector data.
+  guard:
+    brake-pause-days: 20         # drawdown brake 2: no new trades for 20 trading days, then the peak resets
+    kill-switch-pause-days: 60   # kill switch: no new trades for 60 trading days, then the peak resets
+    breadth-min-pct: 40          # no new longs when under 40% of the universe is above its 200-day average
+    trend-filter: true           # no new longs when the Nifty is in a falling trend

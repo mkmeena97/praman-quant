@@ -12,6 +12,8 @@ import dev.pramanquant.money.Money;
 import dev.pramanquant.plan.PlanResult;
 import dev.pramanquant.plan.Planner;
 import dev.pramanquant.plan.TradePlan;
+import dev.pramanquant.regime.Trend;
+import dev.pramanquant.risk.RiskGuard;
 import dev.pramanquant.risk.Sizer;
 import dev.pramanquant.risk.Sizing;
 import dev.pramanquant.risk.SizingRequest;
@@ -20,6 +22,7 @@ import dev.pramanquant.strategy.Strategy;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
@@ -41,6 +44,10 @@ import java.util.function.LongPredicate;
  * </ol>
  * No fill happens on a day when the high equals the low (locked at a circuit limit, or a single trade). Every
  * fill gets slippage against us and the full charges from the cost model.
+ * <p>
+ * With a {@link RiskGuard}, the portfolio brakes and market filters are checked at each close before any new
+ * trade; they can block new trades or halve them, and a candidate whose returns moved closely with a stock already
+ * held or chosen that day (correlation above the limit) is bought at half size.
  */
 public final class BacktestEngine {
 
@@ -54,9 +61,17 @@ public final class BacktestEngine {
     private final Sizer sizer;
     private final CostModel costs;
     private final EngineRules rules;
+    private final RiskGuard guard;
 
+    /** Without portfolio brakes ({@link RiskGuard#OFF}). */
     public BacktestEngine(MarketData data, Strategy strategy, Planner planner, Sizer sizer, CostModel costs,
             EngineRules rules) {
+        this(data, strategy, planner, sizer, costs, rules, RiskGuard.OFF);
+    }
+
+    public BacktestEngine(MarketData data, Strategy strategy, Planner planner, Sizer sizer, CostModel costs,
+            EngineRules rules, RiskGuard guard) {
+        this.guard = guard;
         this.data = data;
         this.strategy = strategy;
         this.planner = planner;
@@ -105,6 +120,7 @@ public final class BacktestEngine {
         final Map<String, Integer> noTrade = new TreeMap<>();
         int signals;
         Set<String> soldToday = new HashSet<>();
+        final RiskGuard.Run brakes = guard.start();
 
         Run(Money capital) {
             this.cash = capital;
@@ -259,8 +275,11 @@ public final class BacktestEngine {
                     p.exitAtNextOpen = ExitReason.CORPORATE_EVENT;
                 }
             }
+            RiskGuard.Decision allowed = brakes.atClose(c, equityNow, guard.enabled()
+                    ? new RiskGuard.Market(Trend.of(data.viewAt(c).niftyCloses()), data.breadthPct(c))
+                    : new RiskGuard.Market(Trend.UNKNOWN, Double.NaN));
             if (decide) {
-                decide(c, equityNow);
+                decide(c, equityNow, allowed);
             }
         }
 
@@ -274,16 +293,23 @@ public final class BacktestEngine {
             return false;
         }
 
-        void decide(int c, Money equityNow) {
+        void decide(int c, Money equityNow, RiskGuard.Decision allowed) {
             MarketView view = data.viewAt(c);
             List<Signal> proposed = strategy.signals(view);
             signals += proposed.size();
+            if (allowed.blocked()) {
+                proposed.forEach(sig -> reject(allowed.blockedBy()));
+                return;
+            }
+            Map<String, double[]> returns = new HashMap<>();
             Money freeCash = cash;
             Money openRisk = Money.ZERO;
             Set<String> taken = new HashSet<>();
+            Set<String> holding = new HashSet<>();
             for (Position p : open) {
                 openRisk = openRisk.plus(p.lossAtStop);
                 taken.add(p.symbol);
+                holding.add(p.symbol);
             }
             int positions = open.size();
             for (Signal sig : proposed) {
@@ -310,18 +336,54 @@ public final class BacktestEngine {
                     reject("demerger, scheme or delisting announced within the holding period");
                     continue;
                 }
+                BigDecimal factor = allowed.sizeFactor();
+                if (guard.enabled() && correlatedWithHeld(view, sig.symbol(), holding, returns)) {
+                    factor = factor.multiply(new BigDecimal("0.5"));
+                }
                 Sizing size = sizer.size(new SizingRequest(plan, equityNow, freeCash, openRisk, positions,
-                        h.averageTradedValue(20)));
+                        h.averageTradedValue(20), factor));
                 if (size.quantity() <= 0) {
                     reject(size.limitingRule());
                     continue;
                 }
                 pending.add(new PendingBuy(plan, size.quantity(), size.lossAtStop()));
+                holding.add(sig.symbol());
                 Money fill = costs.fillPrice(Side.BUY, plan.entryHigh());
                 freeCash = freeCash.minus(buyCost(size.quantity(), fill));
                 openRisk = openRisk.plus(size.lossAtStop());
                 positions++;
             }
+        }
+
+        /**
+         * True if the candidate's daily returns over the correlation window moved with any stock already held or
+         * chosen today above the correlation limit (the roadmap counts such a pair as one position).
+         */
+        boolean correlatedWithHeld(MarketView view, String symbol, Set<String> others, Map<String, double[]> cache) {
+            double[] mine = cache.computeIfAbsent(symbol, s -> dailyReturns(view, s));
+            for (String o : others) {
+                if (o.equals(symbol)) {
+                    continue;
+                }
+                double r = RiskGuard.correlation(mine, cache.computeIfAbsent(o, s -> dailyReturns(view, s)));
+                if (!Double.isNaN(r) && r > guard.correlationLimit()) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        double[] dailyReturns(MarketView view, String symbol) {
+            int n = guard.correlationDays();
+            int today = view.dayIndex();
+            double[] r = new double[n];
+            for (int k = 0; k < n; k++) {
+                int d = today - n + 1 + k;
+                double a = d - 1 < 0 ? Double.NaN : view.closeOn(symbol, d - 1);
+                double b = d < 0 ? Double.NaN : view.closeOn(symbol, d);
+                r[k] = a > 0 && b > 0 ? b / a - 1 : Double.NaN;
+            }
+            return r;
         }
 
         void sell(Position p, int c, Money price, ExitReason reason) {
@@ -334,6 +396,7 @@ public final class BacktestEngine {
         void close(Position p, int c, Money reference, Money fill, Money sellCharges, ExitReason reason) {
             Money proceeds = fill.times(p.quantity).minus(sellCharges);
             cash = cash.plus(proceeds);
+            brakes.tradeClosed(proceeds.minus(p.cost()).plus(p.dividends));
             trades.add(new Trade(p.plan, data.calendar().day(p.entryDay), p.entryQuantity, p.entryPrice,
                     p.buyCharges, data.calendar().day(c), p.quantity, fill, sellCharges, p.dividends, reason,
                     c - p.entryDay + 1, proceeds.minus(p.cost()).plus(p.dividends), p.entryReference, reference));

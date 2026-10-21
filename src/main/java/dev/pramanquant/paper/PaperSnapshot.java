@@ -96,7 +96,7 @@ final class PaperSnapshot {
         return Json.obj()
                 .put("account", Json.obj().put("name", a.name()).put("variant", a.variant())
                         .put("rule", c.description()).put("capital", a.capital()).put("broker", a.broker())
-                        .put("startDate", a.startDate()))
+                        .put("startDate", a.startDate()).put("riskRules", a.riskRules()))
                 .put("lastDay", c.lastDay()).put("nextSession", next).put("runAt", c.runAt())
                 .put("recorded", c.recordedToday())
                 .put("picks", picks).put("turnedDown", reasons)

@@ -6,6 +6,7 @@ import dev.pramanquant.backtest.BacktestSettings;
 import dev.pramanquant.backtest.EngineRules;
 import dev.pramanquant.config.CostProperties;
 import dev.pramanquant.config.PlanProperties;
+import dev.pramanquant.config.GuardProperties;
 import dev.pramanquant.config.RiskProperties;
 import dev.pramanquant.costs.CostModel;
 import dev.pramanquant.market.MarketData;
@@ -15,6 +16,7 @@ import dev.pramanquant.market.TradingCalendar;
 import dev.pramanquant.money.Money;
 import dev.pramanquant.plan.TradePlanner;
 import dev.pramanquant.risk.PositionSizer;
+import dev.pramanquant.risk.RiskGuard;
 import dev.pramanquant.strategy.ResultsSurpriseStrategy;
 import dev.pramanquant.strategy.StrategyCatalog;
 import dev.pramanquant.strategy.StrategyCatalog.Variant;
@@ -58,6 +60,7 @@ class PaperJob implements ApplicationRunner {
     private final CostProperties costProps;
     private final PlanProperties plans;
     private final RiskProperties risk;
+    private final GuardProperties guardProps;
     private final String accountName;
     private final String family;
     private final Money capital;
@@ -65,7 +68,7 @@ class PaperJob implements ApplicationRunner {
     private final String codeVersion;
 
     PaperJob(MarketDataLoader loader, PaperBook book, CostProperties costProps, PlanProperties plans,
-            RiskProperties risk,
+            RiskProperties risk, GuardProperties guardProps,
             @Value("${praman.paper.run}") String accountName,
             @Value("${praman.paper.strategy:results}") String family,
             @Value("${praman.paper.capital:50000}") String capital,
@@ -76,7 +79,8 @@ class PaperJob implements ApplicationRunner {
         this.costProps = costProps;
         this.plans = plans;
         this.risk = risk;
-        this.accountName = accountName.isBlank() ? "main" : accountName;
+        this.guardProps = guardProps;
+        this.accountName = accountName.isBlank() ? "main" : accountName;  // one name, or several joined with +
         this.family = family.split("-")[0];
         this.capital = Money.of(capital);
         this.broker = broker.isBlank() ? "zerodha" : broker;
@@ -86,14 +90,30 @@ class PaperJob implements ApplicationRunner {
     @Override
     public void run(ApplicationArguments args) {
         MarketData data = loader.load();
+        boolean first = true;
+        for (String name : accountName.split("[,;+]")) {
+            if (name.isBlank()) {
+                continue;
+            }
+            if (!first) {
+                log.info("Paper: ");
+                log.info("Paper: ----------------------------------------------------------------");
+            }
+            first = false;
+            runAccount(name.trim(), data);
+        }
+    }
+
+    private void runAccount(String accountName, MarketData data) {
         int lastIndex = data.calendar().size() - 1;
         LocalDate lastDay = data.calendar().day(lastIndex);
 
         PaperAccount account = book.account(accountName).orElseGet(() -> {
             Variant v = StrategyCatalog.defaults(family);
             CostModel costs = CostModel.select(costProps, broker);  // fails on an unknown broker before opening
+            // A new account uses today's portfolio brakes; it keeps them from then on
             PaperAccount a = new PaperAccount(accountName, v.family(), v.id(), PaperAccount.params(v), capital,
-                    costs.broker(), lastDay, codeVersion);
+                    costs.broker(), lastDay, codeVersion, risk.version());
             book.open(a);
             log.info("Paper account '{}' opened: {}, {}, charges of {}, first picks after the close of {}",
                     a.name(), a.variant(), PaperReport.rs(a.capital()), a.broker(), lastDay);
@@ -108,8 +128,14 @@ class PaperJob implements ApplicationRunner {
         Variant variant = account.ruleVariant();
         CostModel costs = CostModel.select(costProps, account.broker());
         BacktestResult r = new BacktestEngine(data, StrategyCatalog.create(variant), new TradePlanner(plans),
-                new PositionSizer(risk, costs), costs, new EngineRules(risk.maxOrderPctOfDailyTradedValue(), 20))
+                new PositionSizer(risk, costs), costs, new EngineRules(risk.maxOrderPctOfDailyTradedValue(), 20),
+                account.brakes() ? new RiskGuard(risk, guardProps) : RiskGuard.OFF)
                 .run(new BacktestSettings(account.startDate(), lastDay, account.capital()), true);
+        if (account.brakes() && account.riskVersion() != risk.version()) {
+            log.warn("Paper account '{}' was opened under risk rules version {}; risk.yaml is now version {}. If the"
+                    + " brakes changed, the evidence check may report differences.", account.name(),
+                    account.riskVersion(), risk.version());
+        }
 
         // Picks only count if they are written down before the next session can open: 9:15 on the next weekday
         // (a holiday only moves the open later, so this deadline is never too generous)

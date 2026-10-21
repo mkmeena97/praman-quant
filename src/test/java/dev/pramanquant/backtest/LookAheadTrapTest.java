@@ -124,4 +124,15 @@ class LookAheadTrapTest {
                 100, 120, 5);
         assertThat(r.differences()).isEmpty();
     }
+
+    @Test
+    void theRiskGuardsMarketFiltersDoNotLookAhead() {
+        MarketData data = EngineInvariantsTest.randomMarket(7);
+        for (int t = 210; t < data.calendar().size() - 1; t += 7) {
+            MarketData cut = data.truncatedAt(t);
+            assertThat(cut.breadthPct(t)).as("breadth on day %d", t).isEqualTo(data.breadthPct(t));
+            assertThat(dev.pramanquant.regime.Trend.of(cut.viewAt(t).niftyCloses()))
+                    .isEqualTo(dev.pramanquant.regime.Trend.of(data.viewAt(t).niftyCloses()));
+        }
+    }
 }

@@ -22,7 +22,8 @@ import java.math.RoundingMode;
  * Then the trade is refused if its charges (buy, and sell at the stop) exceed max-charges-to-loss-pct of the
  * loss at the stop: the position is too small to pay for itself, and a smaller one would be worse. Finally the
  * portfolio limits block the trade outright: max-open-positions, and max-open-risk-pct for all stops hit
- * together.
+ * together. A size factor below 1 (a drawdown brake or a correlated holding) scales the quantity after the
+ * limits, before those last checks, so they judge the final quantity.
  */
 public final class PositionSizer implements Sizer {
 
@@ -70,6 +71,13 @@ public final class PositionSizer implements Sizer {
                 : qty == byCash ? "not enough cash"
                 : qty == byLoss ? "loss at stop"
                 : "gap loss";
+        if (qty > 0 && r.sizeFactor().compareTo(BigDecimal.ONE) < 0) {
+            qty = BigDecimal.valueOf(qty).multiply(r.sizeFactor()).setScale(0, RoundingMode.FLOOR).longValue();
+            limit = "reduced size";
+            if (qty <= 0) {
+                return Sizing.none("reduced size rounds to zero shares");
+            }
+        }
         if (qty <= 0) {
             return Sizing.none(switch (limit) {
                 case "loss at stop" -> "loss at stop above the per-trade limit even for 1 share";
